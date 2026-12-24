@@ -1,0 +1,199 @@
+---
+export const prerender = false;
+
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { infoDw, users } from '../../db/schema';
+import { isAdminEmail } from '../../lib/admin';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { normalizeStatus } from '../../lib/jobs';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/api/auth/google?next=%2Fadmin');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+
+const reportCount = admin ? await getAdminReportCount() : 0;
+const allUsers = admin ? await db.select({ createdAt: users.createdAt }).from(users) : [];
+const allJobs = admin
+  ? await db.select({ status: infoDw.status, postedAt: infoDw.postedAt }).from(infoDw)
+  : [];
+
+const statusCounts = allJobs.reduce<Record<string, number>>((acc, job) => {
+  const key = normalizeStatus(job.status);
+  acc[key] = (acc[key] ?? 0) + 1;
+  return acc;
+}, {});
+
+const stats = [
+  { label: 'User terdaftar', value: allUsers.length, hint: 'Akun Google yang pernah login', icon: 'users' as const, tone: 'blue' },
+  { label: 'Info DW aktif', value: statusCounts.active ?? 0, hint: 'Tampil di halaman publik', icon: 'check-circle' as const, tone: 'green' },
+  { label: 'Menunggu persetujuan', value: statusCounts.pending ?? 0, hint: 'Perlu diperiksa admin', icon: 'clock' as const, tone: 'orange' },
+  { label: 'Ditolak', value: statusCounts.rejected ?? 0, hint: 'Menunggu diperbaiki pemilik', icon: 'alert' as const, tone: 'red' },
+  { label: 'Draft', value: statusCounts.draft ?? 0, hint: 'Belum dikirim pemilik', icon: 'tag' as const, tone: 'gray' },
+  { label: 'Total Info DW', value: allJobs.length, hint: 'Semua status', icon: 'list' as const, tone: 'navy' },
+];
+
+// Grafik 7 hari terakhir: Info DW masuk vs user baru.
+const dayKey = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const days = Array.from({ length: 7 }, (_, index) => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - (6 - index));
+  return date;
+});
+
+const jobPerDay = new Map<string, number>();
+const userPerDay = new Map<string, number>();
+for (const job of allJobs) {
+  if (!(job.postedAt instanceof Date)) continue;
+  const key = dayKey(job.postedAt);
+  jobPerDay.set(key, (jobPerDay.get(key) ?? 0) + 1);
+}
+for (const row of allUsers) {
+  if (!(row.createdAt instanceof Date)) continue;
+  const key = dayKey(row.createdAt);
+  userPerDay.set(key, (userPerDay.get(key) ?? 0) + 1);
+}
+
+const chart = days.map((date) => {
+  const key = dayKey(date);
+  return {
+    label: new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric' }).format(date),
+    jobs: jobPerDay.get(key) ?? 0,
+    users: userPerDay.get(key) ?? 0,
+  };
+});
+const chartMax = Math.max(1, ...chart.map((item) => Math.max(item.jobs, item.users)));
+
+// Grafik garis melengkung (SVG) untuk 7 hari terakhir.
+const W = 700;
+const H = 220;
+const padX = 34;
+const padY = 26;
+const xAt = (index: number) => padX + (index * (W - padX * 2)) / (chart.length - 1);
+const yAt = (value: number) => H - padY - (value / chartMax) * (H - padY * 2);
+
+const smoothPath = (values: number[]) => {
+  const pts = values.map((value, index) => ({ x: xAt(index), y: yAt(value) }));
+  if (pts.length === 0) return '';
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+};
+
+const jobValues = chart.map((item) => item.jobs);
+const userValues = chart.map((item) => item.users);
+const jobsLine = smoothPath(jobValues);
+const usersLine = smoothPath(userValues);
+const jobsArea = `${jobsLine} L ${xAt(chart.length - 1).toFixed(1)} ${(H - padY).toFixed(1)} L ${xAt(0).toFixed(1)} ${(H - padY).toFixed(1)} Z`;
+const usersArea = `${usersLine} L ${xAt(chart.length - 1).toFixed(1)} ${(H - padY).toFixed(1)} L ${xAt(0).toFixed(1)} ${(H - padY).toFixed(1)} Z`;
+const chartPoints = chart.map((item, index) => ({
+  ...item,
+  x: xAt(index),
+  yJobs: yAt(item.jobs),
+  yUsers: yAt(item.users),
+}));
+const gridLines = [0, 0.5, 1].map((ratio) => H - padY - ratio * (H - padY * 2));
+---
+
+<Layout title={admin ? 'Dasbor Admin — dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Dasbor <em>Admin</em></h1>
+            <p class="dash-sub">Ringkasan pengguna dan Info DW di dwbali.com.</p>
+          </div>
+        </header>
+        <AdminNav active="dashboard" user={user} reportCount={reportCount} />
+
+        <div class="admin-stats-grid">
+          {stats.map((stat) => (
+            <div class={`admin-stat tone-${stat.tone}`}>
+              <div class="admin-stat-top">
+                <span class="admin-stat-label">{stat.label}</span>
+                <span class="admin-stat-icon"><Icon name={stat.icon} size={18} /></span>
+              </div>
+              <strong class="admin-stat-value">{stat.value.toLocaleString('id-ID')}</strong>
+              <span class="admin-stat-hint">{stat.hint}</span>
+            </div>
+          ))}
+        </div>
+
+        <div class="panel admin-chart-panel">
+          <div class="dash-list-head">
+            <h2>7 Hari Terakhir</h2>
+            <div class="admin-chart-legend">
+              <span><i class="dot dot-jobs"></i> Info DW masuk</span>
+              <span><i class="dot dot-users"></i> User baru</span>
+            </div>
+          </div>
+          <div class="admin-line-chart" role="img" aria-label="Grafik Info DW masuk dan user baru 7 hari terakhir">
+            <svg viewBox={`0 0 ${W} ${H + 24}`} class="admin-line-svg" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="jobsFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#0284c7" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+                </linearGradient>
+                <linearGradient id="usersFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#f97316" stop-opacity="0.18" />
+                  <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              {gridLines.map((gy) => (
+                <line x1={padX} y1={gy} x2={W - padX} y2={gy} stroke="#e5e7eb" stroke-width="1" stroke-dasharray="4 5" />
+              ))}
+              <path d={usersArea} fill="url(#usersFill)" />
+              <path d={jobsArea} fill="url(#jobsFill)" />
+              <path d={usersLine} fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path d={jobsLine} fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              {chartPoints.map((item) => (
+                <g>
+                  <circle cx={item.x} cy={item.yJobs} r="4.5" fill="#ffffff" stroke="#0284c7" stroke-width="2.5">
+                    <title>{`${item.label}: ${item.jobs} Info DW`}</title>
+                  </circle>
+                  <circle cx={item.x} cy={item.yUsers} r="4.5" fill="#ffffff" stroke="#f97316" stroke-width="2.5">
+                    <title>{`${item.label}: ${item.users} user baru`}</title>
+                  </circle>
+                  <text x={item.x} y={H + 14} text-anchor="middle" class="admin-line-label">{item.label}</text>
+                </g>
+              ))}
+            </svg>
+          </div>
+        </div>
+      </div>
+    )
+  }
+</Layout>

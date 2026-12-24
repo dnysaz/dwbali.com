@@ -1,0 +1,109 @@
+---
+export const prerender = false;
+
+import { eq } from 'drizzle-orm';
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { users } from '../../db/schema';
+import { isAdminEmail } from '../../lib/admin';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/api/auth/google?next=%2Fadmin%2Fprofile');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+
+const reportCount = admin ? await getAdminReportCount() : 0;
+let error = '';
+let saved = Astro.url.searchParams.get('saved') === '1';
+let formName = '';
+
+if (admin && Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const name = String(data.get('name') ?? '').trim();
+  formName = name;
+  if (name.length < 1 || name.length > 160) {
+    error = 'Nama wajib diisi dan maksimal 160 karakter.';
+  } else {
+    await db.update(users).set({ name }).where(eq(users.email, user.email));
+    return Astro.redirect('/admin/profile?saved=1');
+  }
+}
+
+const currentName = error && formName ? formName : user.name;
+---
+
+<Layout title={admin ? 'Profil Admin — dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Profil <em>Admin</em></h1>
+            <p class="dash-sub">Akun admin yang dipakai untuk moderasi Info DW.</p>
+          </div>
+        </header>
+        <AdminNav active="profile" user={user} reportCount={reportCount} />
+
+        {saved && <div class="form-success" style="display:flex;">Profil berhasil diperbarui.</div>}
+
+        <div class="panel admin-profile-panel">
+          <div class="dash-user admin-profile-user">
+            {user.picture ? (
+              <img class="dash-avatar" src={user.picture} alt={currentName} width="64" height="64" />
+            ) : (
+              <div class="dash-avatar avatar-fallback">{currentName.charAt(0).toUpperCase()}</div>
+            )}
+            <div class="dash-user-text">
+              <strong>{currentName}</strong>
+              <span>{user.email}</span>
+              <span class="badge badge-verified" style="margin-top:6px;">Admin</span>
+            </div>
+          </div>
+
+          <form method="post" class="admin-profile-form">
+            <div class="field">
+              <label for="admin-name">Nama tampilan *</label>
+              <input id="admin-name" name="name" type="text" maxlength="160" value={currentName} required />
+            </div>
+            <div class="field">
+              <label for="admin-email">Email (dari Google)</label>
+              <div class="admin-email-field">
+                <input id="admin-email" type="email" value={user.email} disabled />
+                <button
+                  type="button"
+                  class="admin-copy-btn"
+                  data-copy={user.email}
+                  aria-label={`Salin email ${user.email}`}
+                  title="Salin email"
+                >
+                  <Icon name="copy" size={15} />
+                </button>
+              </div>
+            </div>
+            {error && <div class="dash-error">{error}</div>}
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Simpan Perubahan</button>
+              <a class="btn btn-outline" href="/dashboard/profile">Pengaturan Akun Lainnya</a>
+              <a class="btn btn-outline" href="/api/auth/logout">Keluar</a>
+            </div>
+          </form>
+        </div>
+      </div>
+    )
+  }
+</Layout>

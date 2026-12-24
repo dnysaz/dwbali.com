@@ -1,0 +1,17 @@
+---
+import ErrorContent from './ErrorContent.astro';
+import Layout from '../layouts/Layout.astro';
+
+interface Props {
+  code: string;
+  title: string;
+  message: string;
+  showHome?: boolean;
+}
+
+const { code, title, message, showHome = true } = Astro.props;
+---
+
+<Layout title={`${code} — ${title} | dwbali.com`} noindex>
+  <ErrorContent code={code} title={title} message={message} showHome={showHome} />
+</Layout>

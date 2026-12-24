@@ -1,0 +1,10 @@
+---
+import ErrorPage from '../components/ErrorPage.astro';
+Astro.response.status = 404;
+---
+
+<ErrorPage
+  code="404"
+  title="Halaman tidak ditemukan"
+  message="Halaman yang Anda cari tidak tersedia, sudah dipindahkan, atau alamat link-nya salah."
+/>

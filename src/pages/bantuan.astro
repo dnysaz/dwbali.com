@@ -1,0 +1,71 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Bantuan & FAQ — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Bantuan</span>
+      <h1>Pertanyaan yang Sering Diajukan</h1>
+      <p class="info-lead">Temukan jawaban cepat seputar Info DW di dwbali.com.</p>
+    </header>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Bantuan">
+        <h2>Isi halaman</h2>
+        <a href="#gratis">Apakah gratis?</a>
+        <a href="#detail">Cara lihat detail</a>
+        <a href="#whatsapp">Login WhatsApp</a>
+        <a href="#verifikasi">Label terverifikasi</a>
+        <a href="#keamanan">Tips keamanan</a>
+        <a href="#pasang">Cara pasang Info DW</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="gratis">
+          <h2>Apakah gratis untuk mencari kerja?</h2>
+          <p>Ya, 100% gratis. dwbali.com tidak pernah meminta biaya pendaftaran, deposit, atau pembayaran atas nama Info DW.</p>
+        </section>
+
+        <section class="info-section" id="detail">
+          <h2>Bagaimana cara melihat detail Info DW?</h2>
+          <p>Buka <a href="/semua-dw">Semua Info DW</a>, gunakan filter area/posisi, lalu klik <em>Selengkapnya</em> pada baris yang Anda minati.</p>
+        </section>
+
+        <section class="info-section" id="whatsapp">
+          <h2>Kenapa nomor WhatsApp harus login?</h2>
+          <p>Untuk mengurangi penyalahgunaan kontak dan memastikan hanya pengguna terdaftar yang menghubungi pemberi Info DW. Email tetap bisa dikirim langsung tanpa login.</p>
+        </section>
+
+        <section class="info-section" id="verifikasi">
+          <h2>Apa arti label "Terverifikasi"?</h2>
+          <p>Label ini diberikan setelah admin memeriksa kontak dan identitas usaha pemberi Info DW. Tetap waspada dan konfirmasi detail kerja sebelum berangkat.</p>
+        </section>
+
+        <section class="info-section" id="keamanan">
+          <h2>Tips keamanan mencari Info DW</h2>
+          <ul>
+            <li>Jangan transfer uang untuk biaya apa pun.</li>
+            <li>Periksa lokasi di peta dan konfirmasi jam kerja serta rate sebelum datang.</li>
+            <li>Simpan bukti komunikasi dengan pemberi Info DW.</li>
+            <li>Laporkan pihak yang meminta uang melalui <a href="/kontak">halaman Kontak</a>.</li>
+          </ul>
+          <p><a href="/tips-keamanan">Baca panduan lengkap Tips Keamanan <Icon name="arrow" size={14} /></a></p>
+        </section>
+
+        <section class="info-section" id="pasang">
+          <h2>Bagaimana cara pasang Info DW?</h2>
+          <p>Klik <a href="/pasang-lowongan">Pasang Info DW</a>, isi detail posisi, jadwal, rate, lokasi, dan kontak. Tim kami akan memverifikasi sebelum tampil.</p>
+        </section>
+
+        <div class="info-cta">
+          <a href="/semua-dw" class="btn btn-primary">Lihat Semua Info DW <Icon name="arrow" size={16} /></a>
+          <a href="/kontak" class="btn btn-outline">Masih butuh bantuan?</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

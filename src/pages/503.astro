@@ -1,0 +1,10 @@
+---
+import ErrorPage from '../components/ErrorPage.astro';
+Astro.response.status = 503;
+---
+
+<ErrorPage
+  code="503"
+  title="Layanan sedang sibuk"
+  message="Layanan dwbali.com sedang tidak tersedia sementara. Silakan coba lagi beberapa saat lagi."
+/>

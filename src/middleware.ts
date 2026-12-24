@@ -1,0 +1,133 @@
+import { defineMiddleware } from 'astro:middleware';
+import { isAdminEmail } from './lib/admin';
+import { verifySessionToken } from './lib/auth';
+import { clientIp } from './lib/rate-limit';
+import { checkRateLimitGlobal } from './lib/rate-limit-db';
+import { isSuspendedSession } from './lib/user-status';
+
+const AUTHENTICATED_PREFIXES = [
+  '/admin',
+  '/dashboard',
+  '/pasang-lowongan',
+  '/info-dw-preview',
+  '/api/admin',
+  '/api/image',
+  '/api/avatar',
+  '/api/job-image',
+  '/api/report',
+];
+
+const STATE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const MINUTE = 60 * 1000;
+
+// Lindungi request yang mengubah data dari CSRF lintas situs.
+function isSameOrigin(request: Request, url: URL): boolean {
+  const origin = request.headers.get('origin');
+  // Form biasa / request same-origin tanpa Origin; tetap tolak yang jelas cross-site.
+  if (!origin) return request.headers.get('sec-fetch-site') !== 'cross-site';
+  let originHost = '';
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  const allowedHosts = new Set<string>([url.host]);
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  if (forwardedHost) allowedHosts.add(forwardedHost.split(',')[0].trim());
+  return allowedHosts.has(originHost);
+}
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { request, url } = context;
+  const pathname = url.pathname;
+  const ip = clientIp(request);
+
+  // Rate limiting dasar berbasis IP (per-isolate; cukup untuk menahan spam dasar).
+  let rateScope: string | null = null;
+  let rateLimit = 0;
+  let rateWindow = 0;
+  if (STATE_METHODS.has(request.method)) {
+    rateScope = pathname.startsWith('/api/image') ? 'image' : 'write';
+    if (rateScope === 'image') {
+      rateLimit = 20;
+      rateWindow = 10 * MINUTE;
+    } else {
+      rateLimit = 60;
+      rateWindow = 5 * MINUTE;
+    }
+  } else if (pathname.startsWith('/api/auth/google/callback')) {
+    rateScope = 'auth';
+    rateLimit = 15;
+    rateWindow = 10 * MINUTE;
+  }
+  if (rateScope) {
+    const result = await checkRateLimitGlobal(`${rateScope}:${ip}`, rateLimit, rateWindow);
+    if (!result.allowed) {
+      return new Response('Terlalu banyak permintaan. Coba beberapa saat lagi.', {
+        status: 429,
+        headers: { 'Retry-After': String(result.retryAfterSeconds) },
+      });
+    }
+  }
+
+  if (STATE_METHODS.has(request.method) && !isSameOrigin(request, url)) {
+    return new Response('Permintaan ditolak: origin tidak valid.', { status: 403 });
+  }
+
+  // Akun yang di-suspend admin tidak bisa memakai fitur login/dashboard/API.
+  if (AUTHENTICATED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    const token = context.cookies.get('dwbali_session')?.value;
+    if (token && (await isSuspendedSession(token))) {
+      if (pathname.startsWith('/api/') || STATE_METHODS.has(request.method)) {
+        return new Response('Akun Anda telah ditangguhkan oleh admin.', { status: 403 });
+      }
+      return new Response(null, {
+        status: 302,
+        headers: { Location: '/akun-suspend' },
+      });
+    }
+  }
+
+  // Semua endpoint /api/admin/* hanya untuk email admin di env ADMIN_EMAIL.
+  if (pathname.startsWith('/api/admin')) {
+    const token = context.cookies.get('dwbali_session')?.value;
+    const session = token ? await verifySessionToken(token) : null;
+    if (!session?.email || !isAdminEmail(session.email)) {
+      return new Response('Halaman tidak ditemukan', { status: 404 });
+    }
+  }
+
+  const response = await next();
+
+  // Headers dari Response.redirect() bersifat immutable, jadi salin dulu ke headers baru.
+  const headers = new Headers(response.headers);
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if (!import.meta.env.DEV) {
+    headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+
+  if (!headers.has('Content-Security-Policy')) {
+    headers.set('Content-Security-Policy', "frame-ancestors 'self'");
+  }
+
+  // Halaman dan API privat tidak boleh disimpan di cache browser/proxy.
+  const isPrivatePath =
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/info-dw-preview') ||
+    pathname.startsWith('/akun-suspend');
+  if (isPrivatePath && !headers.has('Cache-Control')) {
+    headers.set('Cache-Control', 'no-store');
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+});

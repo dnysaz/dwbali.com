@@ -1,0 +1,163 @@
+---
+export const prerender = false;
+
+import JobCard from '../../components/JobCard.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { areas as knownAreas, slugify } from '../../data/jobs';
+import { getActiveJobs, toJobCard } from '../../lib/jobs';
+
+const { area: slug = '' } = Astro.params;
+
+const rows = await getActiveJobs();
+const allAreas = [...new Set([...knownAreas, ...rows.map((row) => row.area)])].sort((a, b) => a.localeCompare(b));
+const areaName = allAreas.find((area) => slugify(area) === slug) ?? '';
+const filteredJobs = rows.filter((row) => slugify(row.area) === slug).map(toJobCard);
+const displayName = areaName || slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
+---
+
+<Layout
+  title={`Info DW di ${displayName} — Lowongan Daily Worker Bali | dwbali.com`}
+  description={`Info kerja daily worker (DW) di ${displayName}, Bali. Lihat rate harian, jadwal, benefit, dan kontak pemberi Info DW di area ${displayName}. Gratis dan terverifikasi.`}
+  url={`/location/${slug}`}
+>
+  <div class="container jobs-page">
+    <div class="breadcrumb">
+      <a href="/semua-dw" class="crumb-back"><Icon name="chevrons-left" size={16} /> Semua Info DW</a> /
+      <span class="crumb-current">{displayName}</span>
+    </div>
+
+    <header class="jobs-hero page-hero">
+      <span class="hero-badge"><Icon name="pin" size={14} /> Lokasi · {displayName}</span>
+      <h1>Info DW di <em>{displayName}</em>, Bali</h1>
+      <p class="jobs-lead">
+        Kumpulan Info Daily Worker di area {displayName}. Klik kartu lowongan untuk melihat
+        detail jadwal, upah, lokasi, dan kontak pemberi Info DW.
+      </p>
+      <div class="jobs-hero-points">
+        <span><Icon name="pin" size={15} /> {filteredJobs.length} Info DW di {displayName}</span>
+        <span><Icon name="check-circle" size={15} /> Info terverifikasi</span>
+      </div>
+    </header>
+
+    {
+      filteredJobs.length > 0 ? (
+        <>
+          <div class="jobs-bar">
+            <span class="jobs-count">Menampilkan <strong id="result-count">{filteredJobs.length}</strong> Info DW</span>
+            <div class="jobs-bar-right">
+              <div class="view-toggle" role="group" aria-label="Pilih tampilan daftar">
+                <button type="button" class="view-btn active" data-view="list" aria-pressed="true">
+                  <Icon name="list" size={15} /> List
+                </button>
+                <button type="button" class="view-btn" data-view="grid" aria-pressed="false">
+                  <Icon name="grid" size={15} /> Grid
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="job-grid" id="job-grid">
+            {filteredJobs.map((job) => <JobCard job={job} />)}
+          </div>
+
+          <div class="load-more-wrap" id="load-more-wrap" style="display:none;">
+            <button type="button" id="load-more" class="btn btn-outline">Tampilkan lebih banyak</button>
+          </div>
+        </>
+      ) : (
+        <div class="empty-state">
+          <strong>Belum ada Info DW di area ini</strong>
+          Coba lihat area lain atau kembali ke daftar semua Info DW.
+        </div>
+      )
+    }
+
+    {
+      otherAreas.length > 0 && (
+        <section class="location-other">
+          <h2>Info DW di lokasi lain</h2>
+          <div class="location-chips">
+            {otherAreas.map((area) => (
+              <a class="location-chip" href={`/location/${slugify(area)}`}>
+                <Icon name="pin" size={14} /> {area}
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    <div class="info-cta">
+      <a href="/semua-dw" class="btn btn-primary">Lihat Semua Info DW</a>
+      <a href="/kontak" class="btn btn-outline">Hubungi Kami</a>
+    </div>
+  </div>
+
+  <script>
+    const grid = document.querySelector<HTMLElement>('#job-grid');
+    const viewBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-view]'));
+    const VIEW_KEY = 'dwbali_jobs_view';
+
+    function applyView(view: string, save = true) {
+      if (!grid) return;
+      const isGrid = view === 'grid';
+      grid.classList.toggle('view-grid', isGrid);
+      viewBtns.forEach((btn) => {
+        const active = btn.dataset.view === view;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      if (save) {
+        try {
+          localStorage.setItem(VIEW_KEY, isGrid ? 'grid' : 'list');
+        } catch {
+          // localStorage bisa tidak tersedia.
+        }
+      }
+    }
+
+    viewBtns.forEach((btn) => {
+      btn.addEventListener('click', () => applyView(btn.dataset.view || 'list'));
+    });
+
+    if (grid) {
+      let savedView = 'list';
+      try {
+        const stored = localStorage.getItem(VIEW_KEY);
+        savedView = stored === 'grid' || stored === 'cards' ? 'grid' : 'list';
+      } catch {
+        savedView = 'list';
+      }
+      applyView(savedView, false);
+
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>('.job-card'));
+      const loadMoreWrap = document.querySelector<HTMLElement>('#load-more-wrap')!;
+      const loadMoreBtn = document.querySelector<HTMLButtonElement>('#load-more')!;
+      const PAGE_SIZE = 15;
+      let shownCount = PAGE_SIZE;
+
+      function render() {
+        const shown = cards.slice(0, shownCount);
+        cards.forEach((card) => {
+          card.style.display = 'none';
+        });
+        shown.forEach((card) => {
+          card.style.display = '';
+        });
+
+        const remaining = cards.length - shown.length;
+        loadMoreWrap.style.display = remaining > 0 ? '' : 'none';
+        loadMoreBtn.textContent = `Tampilkan ${Math.min(PAGE_SIZE, remaining)} lainnya`;
+      }
+
+      loadMoreBtn.addEventListener('click', () => {
+        shownCount += PAGE_SIZE;
+        render();
+      });
+
+      render();
+    }
+  </script>
+</Layout>

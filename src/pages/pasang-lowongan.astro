@@ -1,0 +1,7 @@
+---
+import { verifySessionToken } from '../lib/auth';
+
+const cookie = Astro.cookies.get('dwbali_session')?.value;
+const session = cookie ? await verifySessionToken(cookie) : null;
+return Astro.redirect(session ? '/dashboard/create' : '/dashboard');
+---

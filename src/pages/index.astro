@@ -1,0 +1,247 @@
+---
+export const prerender = false;
+
+import Icon from '../components/Icon.astro';
+import JobCard from '../components/JobCard.astro';
+import Layout from '../layouts/Layout.astro';
+import { areas } from '../data/jobs';
+import { getActiveJobs, getActiveJobStats, toJobCard } from '../lib/jobs';
+
+const [rows, stats] = await Promise.all([getActiveJobs(10), getActiveJobStats()]);
+const latestJobs = rows.map(toJobCard);
+const employerCount = stats.employerCount;
+const minRateText = stats.minRate > 0 ? `Rp${Math.floor(stats.minRate / 1000)}rb+` : '-';
+
+const metaTitle = 'dwbali.com | Info kerja daily worker (DW) di Bali';
+const metaDescription =
+  'Info kerja daily worker (DW) di Bali: housekeeping, F&B, front office, kitchen, spa, event. Rate, jadwal, lokasi, dan benefit jelas. Gratis & terverifikasi.';
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'dwbali.com',
+    url: 'https://dwbali.com/',
+    description: metaDescription,
+    inLanguage: 'id-ID',
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: 'https://dwbali.com/semua-dw?q={search_term_string}',
+      'query-input': 'required name=search_term_string',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'dwbali.com',
+    url: 'https://dwbali.com/',
+    logo: 'https://dwbali.com/icons/icon-512.png',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: [
+      {
+        '@type': 'Question',
+        name: 'Apa itu Daily Worker (DW)?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Daily Worker adalah pekerja harian yang dibayar per hari kerja. Di dwbali.com, Info DW berisi posisi, jadwal, rate harian, benefit, lokasi, dan kontak pemberi Info.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Apakah mencari Info DW di dwbali.com gratis?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Ya, gratis untuk pencari kerja. Anda cukup login dengan Google untuk melihat kontak dan menghubungi pemberi Info DW.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Bagaimana cara melamar Info DW?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Buka detail Info DW yang Anda minati, lalu hubungi pemberi Info lewat WhatsApp atau email yang tertera. Sebutkan posisi dan tanggal kerja yang Anda incar.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Apa arti label Aktif dan Terverifikasi?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Info berlabel Aktif sudah lolos pemeriksaan tim dwbali.com dan tampil di halaman publik. Info yang masih menunggu persetujuan belum ditampilkan.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Bagaimana cara memasang Info DW untuk usaha saya?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Klik Pasang Info DW, login dengan Google, lalu isi form Info DW. Setelah dikirim, tim kami memeriksa dan menampilkannya maksimal 1 x 24 jam.',
+        },
+      },
+    ],
+  },
+];
+---
+
+<Layout
+  title={metaTitle}
+  description={metaDescription}
+  image="/images/hero-image.png"
+  imageAlt="dwbali.com — Info kerja daily worker di Bali"
+  url="/"
+  jsonLd={jsonLd}
+>
+  <section class="hero">
+    <div class="container hero-inner">
+      <div class="hero-content">
+      <span class="hero-badge"><span class="dot-live"></span> Update Info DW harian · Bali</span>
+      <h1>Kerja <em>Daily Worker</em> di Bali, info cepat & terpercaya.</h1>
+      <p>
+        Info DW housekeeping, F&B, front office, kitchen, spa, dan event dari hotel, villa,
+        restoran, serta beach club. Lengkap dengan jadwal, rate, dan detail Info DW.
+      </p>
+      <form class="hero-search" action="/semua-dw" method="get">
+        <input
+          name="q"
+          type="search"
+          placeholder="Cari posisi, area, atau nama usaha... mis. waiter Canggu"
+          aria-label="Cari Info DW"
+        />
+        <button class="btn btn-primary" type="submit">Cari Info DW</button>
+      </form>
+      <div class="hero-note">
+        <span><Icon name="check" size={14} /> Gratis untuk pencari kerja</span>
+        <span><Icon name="check" size={14} /> Info rate & jadwal jelas</span>
+        <span><Icon name="check" size={14} /> Detail Info DW lengkap</span>
+      </div>
+      </div>
+      <div class="hero-media">
+        <img class="hero-image" src="/images/hero-image.png" alt="Daily Worker hospitality Bali" width="1000" height="1000" fetchpriority="high" />
+      </div>
+    </div>
+  </section>
+
+  <div class="container stats">
+    <div class="stats-grid">
+      <div class="stat"><strong>{stats.count}</strong><span>Info DW aktif</span></div>
+      <div class="stat"><strong>{areas.length}</strong><span>Area di Bali</span></div>
+      <div class="stat"><strong>{employerCount}</strong><span>Usaha terverifikasi</span></div>
+      <div class="stat"><strong>{minRateText}</strong><span>Rate mulai dari</span></div>
+    </div>
+  </div>
+
+  <section class="section" id="terbaru" style="padding-top:44px;">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Info DW Terbaru</span>
+          <h2>10 Info DW Terbaru</h2>
+          <p>Info DW hospitality Bali yang baru diposting. Lihat detail untuk info lengkap.</p>
+        </div>
+      </div>
+
+      {
+        latestJobs.length > 0 ? (
+          <div class="job-grid home-latest-grid">
+            {latestJobs.map((job) => <JobCard job={job} />)}
+          </div>
+        ) : (
+          <div class="empty-state">
+            <strong>Belum ada Info DW aktif</strong>
+            Info DW baru akan tampil di sini setelah lolos verifikasi.
+          </div>
+        )
+      }
+
+      <div style="text-align:center;margin-top:26px;">
+        <a href="/semua-dw" class="btn btn-primary">Lihat semua info DW <Icon name="arrow" size={16} /></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section why-section" id="cara-kerja">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Kenapa dwbali.com</span>
+          <h2>Lebih Aman, Cepat &amp; Gratis</h2>
+        </div>
+      </div>
+      <div class="why-list">
+        <div class="why-item">
+          <div class="why-icon"><Icon name="pin" size={20} /></div>
+          <div>
+            <h3>Fokus area & posisi</h3>
+            <p>Filter berdasarkan area wisata dan jenis pekerjaan agar tidak perlu scroll jauh.</p>
+          </div>
+        </div>
+        <div class="why-item">
+          <div class="why-icon"><Icon name="shield" size={20} /></div>
+          <div>
+            <h3>Info jelas & diverifikasi</h3>
+            <p>Rate, jam kerja, lokasi, dan benefit ditampilkan di depan. Label terverifikasi membantu menghindari Info DW palsu.</p>
+          </div>
+        </div>
+        <div class="why-item">
+          <div class="why-icon"><Icon name="arrow" size={20} /></div>
+          <div>
+            <h3>Detail selengkapnya</h3>
+            <p>Buka tiap Info DW untuk melihat persyaratan, benefit, dan info kerja lengkap sebelum memutuskan.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section faq-section" id="faq">
+    <div class="container">
+      <div class="faq-layout">
+        <div class="faq-intro">
+          <span class="eyebrow">FAQ</span>
+          <h2>Pertanyaan yang sering diajukan</h2>
+          <p>Jawaban singkat untuk hal yang paling sering ditanyakan seputar Info DW di Bali.</p>
+          <a class="faq-help-link" href="/bantuan">Lihat semua bantuan <Icon name="arrow" size={15} /></a>
+        </div>
+        <div class="home-faq">
+          <details class="home-faq-item">
+            <summary>Apa itu Daily Worker (DW)?</summary>
+            <p>Daily Worker adalah pekerja harian yang dibayar per hari kerja. Di dwbali.com, Info DW berisi posisi, jadwal, rate harian, benefit, lokasi, dan kontak pemberi Info.</p>
+          </details>
+          <details class="home-faq-item">
+            <summary>Apakah mencari Info DW di dwbali.com gratis?</summary>
+            <p>Ya, gratis untuk pencari kerja. Anda cukup login dengan Google untuk melihat kontak dan menghubungi pemberi Info DW.</p>
+          </details>
+          <details class="home-faq-item">
+            <summary>Bagaimana cara melamar Info DW?</summary>
+            <p>Buka detail Info DW yang Anda minati, lalu hubungi pemberi Info lewat WhatsApp atau email yang tertera. Sebutkan posisi dan tanggal kerja yang Anda incar.</p>
+          </details>
+          <details class="home-faq-item">
+            <summary>Apa arti label Aktif dan Terverifikasi?</summary>
+            <p>Info berlabel Aktif sudah lolos pemeriksaan tim dwbali.com dan tampil di halaman publik. Info yang masih menunggu persetujuan belum ditampilkan.</p>
+          </details>
+          <details class="home-faq-item">
+            <summary>Bagaimana cara memasang Info DW untuk usaha saya?</summary>
+            <p>Klik Pasang Info DW, login dengan Google, lalu isi form Info DW. Setelah dikirim, tim kami memeriksa dan menampilkannya maksimal 1 x 24 jam.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:12px;">
+    <div class="container">
+      <div class="cta">
+        <div class="cta-text">
+          <h2>Punya kegiatan usaha dan perlu Daily Worker di Bali?</h2>
+          <p>Pasang Info DW Anda agar cepat dijangkau pekerja di area sekitar. Gratis di masa peluncuran.</p>
+        </div>
+        <div class="cta-actions">
+          <a href="/pasang-lowongan" class="btn btn-primary"><Icon name="arrow-up-right" size={16} /> Pasang Info DW</a>
+          <span class="cta-note">Gratis di masa peluncuran · tanpa biaya tersembunyi</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>

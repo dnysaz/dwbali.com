@@ -1,0 +1,290 @@
+---
+export const prerender = false;
+
+import { and, desc, eq } from 'drizzle-orm';
+import DashboardNav from '../components/DashboardNav.astro';
+import GoogleIcon from '../components/GoogleIcon.astro';
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { db } from '../db/client';
+import { infoDw } from '../db/schema';
+import { getDashboardUser } from '../lib/user';
+import { jobImageSrc, normalizeStatus, statusLabel } from '../lib/jobs';
+import { removeJobImage } from './api/image';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+
+if (user && Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  if (data.get('action') === 'delete') {
+    const id = Number(data.get('id'));
+    if (id) {
+      const [target] = await db
+        .select({ id: infoDw.id, imageKey: infoDw.imageKey })
+        .from(infoDw)
+        .where(and(eq(infoDw.id, id), eq(infoDw.ownerEmail, user.email)))
+        .limit(1);
+      if (target) {
+        await db.delete(infoDw).where(eq(infoDw.id, target.id));
+        if (target.imageKey) {
+          try {
+            await removeJobImage(target.imageKey);
+          } catch {
+            // Abaikan jika gambar sudah tidak ada.
+          }
+        }
+      }
+    }
+  }
+  return Astro.redirect('/dashboard');
+}
+
+const jobs = user
+  ? await db.select().from(infoDw).where(eq(infoDw.ownerEmail, user.email)).orderBy(desc(infoDw.postedAt))
+  : [];
+
+const justCreated = Astro.url.searchParams.get('created') === '1';
+
+const statusCounts = jobs.reduce<Record<string, number>>((acc, job) => {
+  const key = normalizeStatus(job.status);
+  acc[key] = (acc[key] ?? 0) + 1;
+  return acc;
+}, {});
+const filterTabs = [
+  { key: 'all', label: 'Semua', count: jobs.length },
+  { key: 'active', label: 'Aktif', count: statusCounts.active ?? 0 },
+  { key: 'pending', label: 'Menunggu', count: statusCounts.pending ?? 0 },
+  { key: 'rejected', label: 'Ditolak', count: statusCounts.rejected ?? 0 },
+  { key: 'draft', label: 'Draft', count: statusCounts.draft ?? 0 },
+];
+
+---
+
+<Layout title="Dashboard — dwbali.com" noindex>
+  {
+    user ? (
+      <div class="container dash-page" data-created={justCreated ? '1' : '0'}>
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Dashboard</span>
+            <h1 class="dash-title">Halo, {user.name}</h1>
+            <p class="dash-sub">Kelola Info DW yang sudah Anda buat di sini.</p>
+          </div>
+          <a class="btn btn-primary dash-create-btn" href="/dashboard/create">
+            <Icon name="plus" size={16} /> Buat Info DW
+          </a>
+        </header>
+        <DashboardNav active="dashboard" user={user} />
+
+        <div class="panel">
+          <div class="dash-list-head">
+            <h2>Lowongan yang sudah dibuat</h2>
+          </div>
+
+          {jobs.length > 0 && (
+            <div class="dash-filters" role="tablist" aria-label="Filter status lowongan">
+              {filterTabs.map((tab) => (
+                <button
+                  type="button"
+                  class:list={['dash-filter', tab.key === 'all' && 'active']}
+                  data-filter={tab.key}
+                  role="tab"
+                  aria-selected={tab.key === 'all' ? 'true' : 'false'}
+                >
+                  {tab.label} <span class="dash-filter-count">{tab.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {jobs.length === 0 ? (
+            <div class="dash-empty">
+              <p>Belum ada lowongan.</p>
+              <a class="btn btn-primary" href="/dashboard/create">
+                <Icon name="plus" size={16} /> Buat Info DW pertama
+              </a>
+            </div>
+          ) : (
+            <div class="dash-list">
+              {jobs.map((job) => (
+                <div class="dash-item" data-status={normalizeStatus(job.status)}>
+                  <img class="dash-thumb" src={jobImageSrc(job)} alt={job.title} width="96" height="54" loading="lazy" />
+                  <div class="dash-item-main">
+                    <strong><a class="dash-item-title" href={`/info-dw-preview/${job.slug}`}>{job.title}</a></strong>
+                    <span>{job.employerName} · {job.area} · {job.workDate}</span>
+                  </div>
+                  <div class="dash-item-meta">
+                    <span class="dash-rate">Rp{Number(job.rate).toLocaleString('id-ID')} / hari</span>
+                    <span class={normalizeStatus(job.status) === 'active' ? 'badge badge-verified' : 'badge badge-unverified'}>
+                      {statusLabel(job.status)}
+                    </span>
+                    {normalizeStatus(job.status) === 'rejected' && job.rejectionReason && (
+                      <button
+                        type="button"
+                        class="dash-reason-link"
+                        data-reason={job.rejectionReason}
+                        data-reason-title={job.title}
+                        data-reason-id={job.id}
+                      >
+                        Alasan penolakan
+                      </button>
+                    )}
+                    <a class="btn btn-outline dash-edit" href={`/dashboard/create?id=${job.id}`}>Edit</a>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline dash-delete"
+                      data-delete-id={job.id}
+                      data-delete-title={job.title}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p class="dash-filter-empty" id="dash-filter-empty" hidden>Tidak ada lowongan untuk status ini.</p>
+        </div>
+
+        <div class="modal-backdrop" id="reason-modal" style="display:none;">
+          <div class="modal contact-modal" role="dialog" aria-modal="true" aria-labelledby="reason-modal-title">
+            <h3 id="reason-modal-title">Alasan penolakan</h3>
+            <p id="reason-modal-sub">Perbaiki Info DW sesuai catatan admin, lalu kirim ulang untuk ditinjau.</p>
+            <div class="reason-box" id="reason-modal-text"></div>
+            <div class="form-actions">
+              <a class="btn btn-primary" href="/dashboard" id="reason-modal-edit">Edit Info DW</a>
+              <button class="btn btn-outline" type="button" id="reason-modal-close">Tutup</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Dashboard</span>
+            <h1 class="dash-title">Login untuk <em>melanjutkan</em></h1>
+            <p class="dash-sub">Masuk dengan akun Google untuk mengelola Info DW Anda di dwbali.com.</p>
+          </div>
+        </header>
+
+        <div class="login-shell">
+          <div class="login-card">
+            <h2>Login dengan Google</h2>
+            <p>Klik tombol untuk masuk dengan akun Google. Setelah login, dashboard akan menampilkan nama dan avatar Anda.</p>
+            <a class="btn btn-google login-google-btn" href="/api/auth/google"><GoogleIcon size={18} /> Login dengan Google</a>
+            <ul class="login-perks">
+              <li><Icon name="check" size={14} /> Gratis, tanpa kata sandi</li>
+              <li><Icon name="check" size={14} /> Kelola Info DW Anda</li>
+              <li><Icon name="check" size={14} /> Kontak aman untuk pengguna login</li>
+            </ul>
+            <details class="login-faq">
+              <summary>Kenapa saya harus login?</summary>
+              <p>
+                Untuk tetap menjaga keamanan data pengguna, menghindari spam dan penyalahgunaan
+                kontak, serta memastikan hanya pencari kerja yang serius yang dapat menghubungi
+                pemberi kerja. Kami hanya memakai akun Google, jadi kami tidak menyimpan kata sandi.
+              </p>
+            </details>
+          </div>
+        </div>
+      </div>
+    )  }
+
+  <script>
+    import { confirmModal } from '../lib/confirm-modal';
+
+    const filterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.dash-filter'));
+    const dashItems = Array.from(document.querySelectorAll<HTMLElement>('.dash-item'));
+    const filterEmpty = document.querySelector<HTMLElement>('#dash-filter-empty');
+    const applyFilter = (filter: string) => {
+      let shown = 0;
+      dashItems.forEach((item) => {
+        const match = filter === 'all' || item.dataset.status === filter;
+        item.hidden = !match;
+        if (match) shown += 1;
+      });
+      filterButtons.forEach((btn) => {
+        const isActive = btn.dataset.filter === filter;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+      if (filterEmpty) filterEmpty.hidden = shown > 0 || dashItems.length === 0;
+    };
+    filterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.filter) applyFilter(btn.dataset.filter);
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-delete-id]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.deleteId;
+        const title = btn.dataset.deleteTitle || 'lowongan ini';
+        if (!id) return;
+        const ok = await confirmModal({
+          title: 'Hapus Info DW?',
+          message: `Info DW \"${title}\" akan dihapus permanen dan tidak bisa dikembalikan.`,
+          confirmText: 'Ya, hapus',
+          cancelText: 'Batal',
+          danger: true,
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        btn.textContent = 'Menghapus...';
+        const body = new FormData();
+        body.set('action', 'delete');
+        body.set('id', id);
+        try {
+          await fetch('/dashboard', { method: 'POST', body });
+          window.location.reload();
+        } catch {
+          btn.disabled = false;
+          btn.textContent = 'Hapus';
+        }
+      });
+    });
+
+    // Modal alasan penolakan untuk pemilik Info DW.
+    const reasonModal = document.querySelector<HTMLElement>('#reason-modal');
+    const reasonText = document.querySelector<HTMLElement>('#reason-modal-text');
+    const reasonSub = document.querySelector<HTMLElement>('#reason-modal-sub');
+    document.querySelectorAll<HTMLButtonElement>('[data-reason]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!reasonModal || !reasonText) return;
+        const editLink = document.querySelector<HTMLAnchorElement>('#reason-modal-edit');
+        if (editLink && btn.dataset.reasonId) editLink.href = `/dashboard/create?id=${btn.dataset.reasonId}`;
+        reasonText.textContent = btn.dataset.reason || '-';
+        if (reasonSub) {
+          reasonSub.textContent = `Info DW "${btn.dataset.reasonTitle || ''}" ditolak. Perbaiki sesuai catatan admin, lalu kirim ulang untuk ditinjau.`;
+        }
+        reasonModal.style.display = 'flex';
+      });
+    });
+    const closeReason = () => {
+      if (reasonModal) reasonModal.style.display = 'none';
+    };
+    document.querySelector('#reason-modal-close')?.addEventListener('click', closeReason);
+    reasonModal?.addEventListener('click', (event) => {
+      if (event.target === reasonModal) closeReason();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeReason();
+    });
+
+    const root = document.querySelector<HTMLElement>('[data-created="1"]');
+    if (root) {
+      confirmModal({
+        title: 'Post Info DW Berhasil',
+        message:
+          'Post info DW sudah kami terima, layanan iklan akan tampil setelah di cek dan diperiksa oleh team dwbali, maks 1 x 24jam. Silahkan cek berkala di halaman dashboard anda.',
+        confirmText: 'Tutup',
+        showCancel: false,
+      }).then(() => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('created');
+        window.history.replaceState({}, '', url.toString());
+      });
+    }
+  </script>
+</Layout>

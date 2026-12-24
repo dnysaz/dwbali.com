@@ -1,0 +1,117 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { siteContact } from '../lib/contact';
+---
+
+<Layout title="Kebijakan Privasi — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Legal</span>
+      <h1>Kebijakan Privasi</h1>
+      <p class="info-lead">
+        Privasi Anda penting bagi kami. Halaman ini menjelaskan data apa yang dikumpulkan,
+        bagaimana kami menggunakannya, dan bagaimana Anda mengontrolnya.
+      </p>
+      <div class="info-meta">
+        <span>Terakhir diperbarui: Desember 2026</span>
+        <span>Berlaku untuk dwbali.com</span>
+      </div>
+    </header>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Kebijakan Privasi">
+        <h2>Isi halaman</h2>
+        <a href="#data">Data yang dikumpulkan</a>
+        <a href="#penggunaan">Penggunaan data</a>
+        <a href="#kontak-pemberi">Kontak pemberi Info DW</a>
+        <a href="#cookie">Cookie &amp; teknologi serupa</a>
+        <a href="#penyimpanan">Penyimpanan &amp; keamanan</a>
+        <a href="#hak">Hak Anda &amp; kontak</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="data">
+          <h2>1. Data yang kami kumpulkan</h2>
+          <ul>
+            <li><strong>Saat browsing:</strong> kata kunci pencarian, filter yang dipilih, dan data teknis standar (jenis perangkat, browser) untuk perbaikan layanan.</li>
+            <li><strong>Saat login dengan Google:</strong> nama, alamat email, dan foto profil yang diberikan akun Google Anda. Kami tidak menyimpan kata sandi akun Google.</li>
+            <li><strong>Saat pasang Info DW:</strong> nama usaha, jenis usaha, alamat, kontak, detail pekerjaan, gambar, dan dokumen verifikasi bila diperlukan.</li>
+            <li><strong>Saat menghubungi kami:</strong> isi pesan dan kontak yang Anda kirimkan melalui email atau WhatsApp.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="penggunaan">
+          <h2>2. Penggunaan data</h2>
+          <p>
+            Data digunakan untuk menampilkan dan menyaring Info DW, memverifikasi pemberi info,
+            membuka akses nomor WhatsApp bagi pengguna yang sudah login, serta mencegah
+            penyalahgunaan. Kami <strong>tidak menjual</strong> data pribadi Anda kepada pihak ketiga.
+          </p>
+          <p>
+            Kami juga dapat menggunakan data secara agregat untuk memahami kebutuhan pengguna dan
+            meningkatkan kualitas layanan.
+          </p>
+        </section>
+
+        <section class="info-section" id="kontak-pemberi">
+          <h2>3. Kontak pemberi Info DW</h2>
+          <p>
+            Saat Anda menghubungi pemberi Info DW melalui email atau WhatsApp, data yang Anda kirim
+            menjadi tanggung jawab pemberi info tersebut. Periksa kembali identitas mereka sebelum
+            membagikan dokumen pribadi. Baca <a href="/tips-keamanan">Tips Keamanan</a>.
+          </p>
+        </section>
+
+        <section class="info-section" id="cookie">
+          <h2>4. Cookie &amp; teknologi serupa</h2>
+          <p>
+            Kami menggunakan cookie esensial untuk menjaga sesi login dan preferensi filter.
+            Cookie sesi diperlukan agar Anda tetap masuk setelah login dengan Google.
+          </p>
+          <p>
+            Layanan peta pihak ketiga (Google Maps) dan font eksternal dapat memproses data teknis
+            sesuai kebijakan privasi masing-masing. Anda dapat menonaktifkan cookie melalui
+            pengaturan browser, namun sebagian fitur seperti login mungkin tidak berfungsi.
+          </p>
+          <ul>
+            <li><strong>Cookie sesi:</strong> menyimpan status login Anda.</li>
+            <li><strong>Penyimpanan lokal browser:</strong> menyimpan draf isian form edit agar tidak hilang saat halaman dimuat ulang.</li>
+            <li><strong>Pihak ketiga:</strong> Google Maps untuk menampilkan peta lokasi.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="penyimpanan">
+          <h2>5. Penyimpanan &amp; keamanan</h2>
+          <p>
+            Data disimpan pada layanan basis data dan penyimpanan objek yang dikelola dengan akses
+            terbatas. Kami berupaya menjaga keamanan data, namun tidak ada sistem yang sepenuhnya
+            bebas risiko. Anda dapat menghapus akun dan data terkait melalui halaman
+            <a href="/dashboard/profile">Profil</a> di dashboard.
+          </p>
+        </section>
+
+        <section class="info-section" id="hak">
+          <h2>6. Hak Anda &amp; kontak</h2>
+          <p>
+            Anda dapat meminta akses, koreksi, atau penghapusan data dengan menghubungi
+            <a href={`mailto:${siteContact.email}`}>{siteContact.email}</a> atau melalui halaman
+            <a href="/kontak">Kontak</a>. Untuk detail lebih lanjut, baca juga
+            <a href="/ketentuan">Ketentuan Penggunaan</a>.
+          </p>
+          <p>
+            Jika ada perubahan pada kebijakan ini, kami akan memperbarui tanggal di bagian atas
+            halaman ini.
+          </p>
+        </section>
+
+        <div class="info-cta">
+          <a href="/ketentuan" class="btn btn-outline">Baca Ketentuan Penggunaan</a>
+          <a href="/kontak" class="btn btn-primary">Hubungi Kami</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

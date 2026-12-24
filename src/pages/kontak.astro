@@ -1,0 +1,95 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { siteContact } from '../lib/contact';
+---
+
+<Layout title="Kontak — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Kontak</span>
+      <h1>Hubungi dwbali.com</h1>
+      <p class="info-lead">
+        Ada pertanyaan, laporan Info DW mencurigakan, atau mau pasang info kerja? Hubungi kami.
+        Kami membalas pada jam layanan di bawah.
+      </p>
+      <div class="info-meta">
+        <span>Senin–Sabtu, 09.00–17.00 WITA</span>
+        <span>{siteContact.email}</span>
+      </div>
+    </header>
+
+    <div class="info-contact-grid">
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="mail" size={18} /></span>
+        <h3>Email</h3>
+        <p><strong>{siteContact.email}</strong><br />Untuk pertanyaan umum, kerja sama, dan laporan.</p>
+        <a class="btn btn-primary" href={`mailto:${siteContact.email}?subject=Kontak%20dwbali.com`}>
+          <Icon name="mail" size={16} /> Kirim Email
+        </a>
+      </div>
+
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="chat" size={18} /></span>
+        <h3>WhatsApp</h3>
+        <p><strong>+{siteContact.whatsappNumber}</strong><br />Jam layanan: Senin–Sabtu, 09.00–17.00 WITA.</p>
+        <a class="btn btn-primary" href={`https://wa.me/${siteContact.whatsappNumber}`} target="_blank" rel="noopener noreferrer">
+          <Icon name="chat" size={16} /> Buka WhatsApp
+        </a>
+      </div>
+
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="pin" size={18} /></span>
+        <h3>Lokasi</h3>
+        <p><strong>Bali, Indonesia</strong><br />Layanan untuk seluruh area hospitality di Pulau Bali.</p>
+        <a class="btn btn-outline" href="/semua-dw">Lihat Info DW <Icon name="arrow" size={15} /></a>
+      </div>
+
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="shield" size={18} /></span>
+        <h3>Laporan keamanan</h3>
+        <p>Laporkan Info DW yang meminta biaya, mencurigakan, atau tidak sesuai kenyataan.</p>
+        <a class="btn btn-outline" href="/tips-keamanan">Tips Keamanan <Icon name="arrow" size={15} /></a>
+      </div>
+    </div>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Kontak">
+        <h2>Isi halaman</h2>
+        <a href="#kontak-opsi">Cara menghubungi</a>
+        <a href="#sebelum-menghubungi">Sebelum menghubungi</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="kontak-opsi">
+          <h2>Cara menghubungi kami</h2>
+          <p>
+            Pilih saluran yang paling sesuai. Untuk laporan lowongan mencurigakan, sertakan
+            tautan atau ID Info DW dan tangkapan layar percakapan agar tim bisa memeriksa lebih cepat.
+          </p>
+          <ul>
+            <li><strong>Pertanyaan umum:</strong> kirim email ke {siteContact.email}.</li>
+            <li><strong>Laporan cepat:</strong> gunakan WhatsApp pada jam layanan.</li>
+            <li><strong>Pemberi Info DW:</strong> gunakan email dengan subjek "Pasang Info DW".</li>
+            <li><strong>Masalah akun atau data:</strong> tulis "Permintaan Data" agar diteruskan ke tim yang tepat.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="sebelum-menghubungi">
+          <h2>Sebelum menghubungi</h2>
+          <p>
+            Cek dulu halaman <a href="/bantuan">Bantuan &amp; FAQ</a>. Banyak pertanyaan seputar
+            cara mencari Info DW, label Terverifikasi, dan login WhatsApp sudah dijawab di sana.
+          </p>
+          <p>
+            Untuk hal terkait data pribadi, baca <a href="/privasi">Kebijakan Privasi</a>.
+            Untuk aturan penggunaan layanan, baca <a href="/ketentuan">Ketentuan Penggunaan</a>.
+          </p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+</Layout>

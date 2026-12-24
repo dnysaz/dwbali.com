@@ -1,0 +1,113 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Tentang Kami — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Tentang dwbali.com</span>
+      <h1>Info DW Bali yang rapi, cepat, dan aman</h1>
+      <p class="info-lead">
+        dwbali.com lahir dari kebutuhan nyata di lapangan: informasi kerja Daily Worker (DW)
+        di hospitality Bali masih tersebar di grup chat dan media sosial, cepat tenggelam,
+        dan sering tidak mencantumkan detail yang jelas.
+      </p>
+      <div class="info-meta">
+        <span>Bali, Indonesia</span>
+        <span>Gratis untuk pencari kerja</span>
+        <span>Dikelola tim lokal</span>
+      </div>
+    </header>
+
+    <div class="info-cards">
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="users" size={18} /></span>
+        <h3>Untuk pencari kerja</h3>
+        <p>Info jelas: posisi, tanggal, jam, rate, benefit, dan lokasi. Bisa difilter sesuai area dan jenis pekerjaan.</p>
+      </div>
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="shield" size={18} /></span>
+        <h3>Untuk pemberi Info DW</h3>
+        <p>Hotel, villa, restoran, beach club, dan event organizer bisa memasang info kerja dengan proses sederhana.</p>
+      </div>
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="check-circle" size={18} /></span>
+        <h3>Untuk keamanan bersama</h3>
+        <p>Tim kami memeriksa kontak dan identitas usaha sebelum memberi label Terverifikasi.</p>
+      </div>
+    </div>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Tentang Kami">
+        <h2>Isi halaman</h2>
+        <a href="#misi">Misi kami</a>
+        <a href="#cerita">Cerita kami</a>
+        <a href="#komitmen">Komitmen kami</a>
+        <a href="#cara-kerja">Cara kerja</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="misi">
+          <h2>Misi kami</h2>
+          <p>
+            Membantu pekerja menemukan Info DW yang jelas dan membantu hotel, villa, restoran,
+            beach club, serta event organizer mendapatkan staf yang tepat dengan proses yang
+            sederhana. Kami percaya informasi kerja yang rapi membuat pencarian kerja lebih
+            adil dan mengurangi risiko penipuan.
+          </p>
+          <p>
+            Semua informasi disusun agar mudah dibaca di ponsel, cepat dicari, dan bisa
+            langsung dihubungi lewat kontak pemberi Info DW.
+          </p>
+        </section>
+
+        <section class="info-section" id="cerita">
+          <h2>Cerita kami</h2>
+          <p>
+            Banyak pekerja DW di Bali harus memantau puluhan grup chat setiap hari. Lowongan
+            sering tenggelam, detailnya tidak lengkap, dan kadang bercampur dengan tawaran yang
+            meminta biaya. dwbali.com hadir untuk merapikan alur itu dalam satu halaman.
+          </p>
+          <p>
+            Kami bekerja sama dengan pemberi Info DW yang serius dan mengutamakan transparansi:
+            rate ditulis jelas, jadwal jelas, dan kontak bisa dihubungi langsung.
+          </p>
+        </section>
+
+        <section class="info-section" id="komitmen">
+          <h2>Komitmen kami</h2>
+          <ul>
+            <li>Gratis untuk pencari kerja. Tidak ada biaya pendaftaran atau deposit.</li>
+            <li>Tidak pernah meminta pembayaran atas nama Info DW.</li>
+            <li>Memeriksa laporan dengan cepat dan menurunkan info yang melanggar aturan.</li>
+            <li>Menjaga data pengguna sesuai <a href="/privasi">Kebijakan Privasi</a>.</li>
+          </ul>
+          <div class="info-note">
+            <Icon name="alert" size={16} />
+            <span><strong>Ingat:</strong> jika ada pihak yang meminta uang untuk mendapatkan
+            pekerjaan, laporkan ke <a href="/kontak">halaman Kontak</a>. Baca juga
+            <a href="/tips-keamanan">Tips Keamanan</a>.</span>
+          </div>
+        </section>
+
+        <section class="info-section" id="cara-kerja">
+          <h2>Cara kerja</h2>
+          <p>
+            Pencari kerja cukup membuka daftar Info DW, memilih lowongan, lalu menghubungi
+            pemberi info lewat email atau WhatsApp. Pemberi Info DW mengisi form, lalu tim
+            kami memeriksa sebelum info tampil di halaman publik.
+          </p>
+          <p><a href="/cara-kerja">Lihat panduan lengkap cara kerja <Icon name="arrow" size={14} /></a></p>
+        </section>
+
+        <div class="info-cta">
+          <a href="/semua-dw" class="btn btn-primary">Lihat Semua Info DW</a>
+          <a href="/kontak" class="btn btn-outline">Hubungi Kami</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

@@ -1,0 +1,41 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  loggedIn?: boolean;
+}
+
+const { loggedIn = false } = Astro.props;
+const path = Astro.url.pathname;
+
+const items = [
+  { href: '/', label: 'Beranda', icon: 'home' as const, active: path === '/' },
+  {
+    href: '/semua-dw',
+    label: 'Cari Kerja',
+    icon: 'search' as const,
+    active: path.startsWith('/semua-dw') || path.startsWith('/location') || path.startsWith('/info-dw/'),
+  },
+  {
+    href: loggedIn ? '/dashboard/create' : '/pasang-lowongan',
+    label: 'Pasang',
+    icon: 'plus' as const,
+    active: path.startsWith('/pasang-lowongan') || path.startsWith('/dashboard/create'),
+  },
+  {
+    href: '/dashboard',
+    label: loggedIn ? 'Akun' : 'Masuk',
+    icon: 'user' as const,
+    active: path.startsWith('/dashboard') && !path.startsWith('/dashboard/create'),
+  },
+];
+---
+
+<nav class="mobile-nav" aria-label="Navigasi bawah">
+  {items.map((item) => (
+    <a href={item.href} class:list={['mobile-nav-item', { active: item.active }]} aria-current={item.active ? 'page' : undefined}>
+      <Icon name={item.icon} size={19} />
+      <span>{item.label}</span>
+    </a>
+  ))}
+</nav>

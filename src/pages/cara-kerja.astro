@@ -1,0 +1,146 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Cara Kerja — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Cara Kerja</span>
+      <h1>Dari cari Info DW sampai terhubung dengan pemberi kerja</h1>
+      <p class="info-lead">
+        dwbali.com menyederhanakan pencarian Daily Worker di Bali. Ikuti langkah di bawah untuk
+        mencari kerja atau memasang Info DW.
+      </p>
+      <div class="info-meta">
+        <span>Gratis untuk pencari kerja</span>
+        <span>Kontak langsung ke pemberi info</span>
+      </div>
+    </header>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Cara Kerja">
+        <h2>Isi halaman</h2>
+        <a href="#pencari-kerja">Untuk pencari kerja</a>
+        <a href="#pemberi-info">Untuk pemberi Info DW</a>
+        <a href="#verifikasi">Verifikasi</a>
+        <a href="#kontak">Cara menghubungi</a>
+        <a href="#aman">Tetap aman</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="pencari-kerja">
+          <h2>Untuk pencari kerja</h2>
+          <div class="info-steps">
+            <div class="info-step">
+              <span class="info-step-num">1</span>
+              <div>
+                <h3>Cari Info DW</h3>
+                <p>Buka <a href="/semua-dw">Semua Info DW</a>. Saring sesuai area di Bali dan jenis pekerjaan yang Anda cari.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">2</span>
+              <div>
+                <h3>Baca detail</h3>
+                <p>Periksa posisi, tanggal kerja, jam, rate, kebutuhan orang, persyaratan, benefit, dan alamat lokasi.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">3</span>
+              <div>
+                <h3>Hubungi pemberi Info DW</h3>
+                <p>Kirim email langsung atau buka WhatsApp setelah login dengan Google. Sebutkan posisi dan tanggal yang Anda lamar.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">4</span>
+              <div>
+                <h3>Konfirmasi sebelum datang</h3>
+                <p>Pastikan jam kerja, rate, dan titik lokasi secara langsung. Jangan pernah membayar biaya apa pun.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="info-section" id="pemberi-info">
+          <h2>Untuk pemberi Info DW</h2>
+          <div class="info-steps">
+            <div class="info-step">
+              <span class="info-step-num">1</span>
+              <div>
+                <h3>Login dengan Google</h3>
+                <p>Masuk ke dashboard agar Info DW tercatat atas akun Anda dan bisa diedit kapan saja.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">2</span>
+              <div>
+                <h3>Isi form 3 langkah</h3>
+                <p>Lengkapi Info Usaha, Detail Pekerjaan, lalu Gambar &amp; Lokasi. Anda bisa simpan sebagai draft dulu.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">3</span>
+              <div>
+                <h3>Kirim untuk ditinjau</h3>
+                <p>Setelah diposting, tim dwbali memeriksa info maksimal 1 x 24 jam sebelum tampil di halaman publik.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">4</span>
+              <div>
+                <h3>Pantau di dashboard</h3>
+                <p>Lihat status, pratinjau, dan edit Info DW Anda kapan saja dari halaman dashboard.</p>
+              </div>
+            </div>
+          </div>
+          <p><a href="/pasang-lowongan" class="btn btn-primary">Pasang Info DW <Icon name="arrow" size={15} /></a></p>
+        </section>
+
+        <section class="info-section" id="verifikasi">
+          <h2>Verifikasi Info DW</h2>
+          <p>
+            Setiap Info DW melewati pemeriksaan sebelum mendapat label <strong>Terverifikasi</strong>.
+            Tim memeriksa kelengkapan data, kontak, dan identitas usaha. Info yang belum selesai
+            diperiksa tampil dengan status <em>Menunggu verifikasi</em>.
+          </p>
+          <ul>
+            <li>Data harus benar dan tidak menyesatkan.</li>
+            <li>Rate, jadwal, dan lokasi wajib diisi dengan jelas.</li>
+            <li>Info yang meminta biaya dari pekerja akan ditolak dan diturunkan.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="kontak">
+          <h2>Cara menghubungi pemberi Info DW</h2>
+          <p>
+            Email pemberi Info DW dapat dikirim langsung tanpa login. Nomor WhatsApp ditampilkan
+            setelah login dengan Google untuk mengurangi spam dan penyalahgunaan kontak.
+          </p>
+          <p>
+            Simpan bukti percakapan dan konfirmasi ulang sebelum berangkat ke lokasi kerja.
+          </p>
+        </section>
+
+        <section class="info-section" id="aman">
+          <h2>Tetap aman</h2>
+          <div class="info-note">
+            <Icon name="alert" size={16} />
+            <span><strong>Tips aman:</strong> dwbali.com tidak pernah meminta biaya pendaftaran,
+            deposit, atau pembayaran apa pun. Baca selengkapnya di
+            <a href="/tips-keamanan">Tips Keamanan</a>.</span>
+          </div>
+        </section>
+
+        <div class="info-cta">
+          <a href="/semua-dw" class="btn btn-primary">Cari Info DW</a>
+          <a href="/pasang-lowongan" class="btn btn-outline">Pasang Info DW</a>
+          <a href="/kontak" class="btn btn-outline">Hubungi Kami</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

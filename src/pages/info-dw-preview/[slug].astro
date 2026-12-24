@@ -1,0 +1,242 @@
+---
+export const prerender = false;
+
+import { and, eq } from 'drizzle-orm';
+import ContactModal from '../../components/ContactModal.astro';
+import FloatingContact from '../../components/FloatingContact.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { infoDw } from '../../db/schema';
+import { slugify } from '../../data/jobs';
+import { getDashboardUser } from '../../lib/user';
+import { isAdminEmail } from '../../lib/admin';
+import { normalizeStatus, statusLabel } from '../../lib/jobs';
+
+const { slug } = Astro.params;
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+
+const admin = isAdminEmail(user?.email);
+
+const [row] = slug && user
+  ? await db
+      .select()
+      .from(infoDw)
+      .where(
+        admin
+          ? eq(infoDw.slug, slug)
+          : and(eq(infoDw.slug, slug), eq(infoDw.ownerEmail, user.email))
+      )
+      .limit(1)
+  : [];
+
+const job = row && (admin || row.ownerEmail?.toLowerCase() === user?.email.toLowerCase()) ? row : null;
+
+if (!job) {
+  Astro.response.status = 404;
+}
+
+const imageByCategory: Record<string, string> = {
+  Housekeeping: '/images/housekeeping.jpg',
+  'F&B': '/images/fb.jpg',
+  'Front Office': '/images/front-office.jpg',
+  Kitchen: '/images/kitchen.jpg',
+  Spa: '/images/spa.jpg',
+  Event: '/images/event.jpg',
+  Transport: '/images/transport.jpg',
+};
+
+const imageSrc = job
+  ? job.imageKey
+    ? `/api/image?key=${encodeURIComponent(job.imageKey)}`
+    : (job.category && imageByCategory[job.category]) || '/images/housekeeping.jpg'
+  : '';
+
+const email = job?.email || user?.email || '';
+const areaHref = job ? `/location/${slugify(job.area)}` : '';
+const mapsQuery = job ? encodeURIComponent(`${job.area}, Bali`) : '';
+const mapsEmbed = `https://www.google.com/maps?q=${mapsQuery}&output=embed`;
+const mapsLink = job?.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+const mailSubject = job ? encodeURIComponent(`Info DW: ${job.title} (${job.area})`) : '';
+const waText = job
+  ? encodeURIComponent(
+      `Halo ${job.employerName}, saya tertarik dengan Info DW "${job.title}" (${job.workDate}) di dwbali.com. Apakah masih tersedia? Terima kasih.`
+    )
+  : '';
+const rateText = job ? `Rp${Number(job.rate).toLocaleString('id-ID')} / hari` : '';
+const postedText = job
+  ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(job.postedAt)
+  : '';
+const formatDate = (value: string) => {
+  const d = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return value;
+  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+};
+const dateText = job
+  ? job.workDate
+      .split(' s/d ')
+      .map((part) => formatDate(part.trim()))
+      .join(' s/d ')
+  : '';
+const statusText = job ? statusLabel(job.status) : '';
+const isActive = job ? normalizeStatus(job.status) === 'active' : false;
+---
+
+{job ? (
+  <Layout title={`${job.title} · ${job.employerName} — dwbali.com`} noindex>
+    <div class="container job-page">
+      <div class="breadcrumb"><a href="/dashboard" class="crumb-back" id="crumb-back" data-fallback="/dashboard"><Icon name="chevrons-left" size={16} /> Kembali</a> / <a href={areaHref} class="crumb-area">{job.area}</a> / <span class="crumb-current">{job.title}</span></div>
+
+      <header class="job-hero">
+        <div class="job-hero-body">
+          <div class="badges">
+            <span class="badge">{job.category}</span>
+            {
+              isActive
+                ? <span class="badge badge-verified"><Icon name="check-circle" size={13} /> {statusText}</span>
+                : <span class="badge badge-unverified">{statusText}</span>
+            }
+            <span class="badge">Diposting {postedText}</span>
+          </div>
+          <h1 class="job-title">{job.title}</h1>
+          <p class="job-employer">{job.employerName} · {job.employerType}</p>
+          <div class="quick-meta">
+            <span><Icon name="pin" size={15} /> <a class="job-location" href={areaHref}>{job.area}</a></span>
+            <span><Icon name="calendar" size={15} /> {dateText}</span>
+            <span><Icon name="clock" size={15} /> {job.shift}</span>
+            <span><Icon name="users" size={15} /> {job.quota} orang</span>
+          </div>
+          <div class="job-rate">{rateText}</div>
+        </div>
+        <div class="job-hero-media">
+          <img class="job-cover" src={imageSrc} alt={`Foto ${job.category}`} width="420" height="280" />
+        </div>
+      </header>
+
+      <div class="job-layout">
+        <main class="job-main">
+          <section class="job-section">
+            <h2>Deskripsi pekerjaan</h2>
+            <p>{job.description}</p>
+          </section>
+
+          <section class="job-section">
+            <h2>Persyaratan</h2>
+            {
+              job.requirements.length > 0 ? (
+                <ul class="list-clean">
+                  {job.requirements.map((req) => <li>{req}</li>)}
+                </ul>
+              ) : (
+                <p>Tidak ada persyaratan khusus.</p>
+              )
+            }
+          </section>
+
+          <section class="job-section">
+            <h2>Benefit</h2>
+            <div class="chips">
+              {job.benefits.length > 0
+                ? job.benefits.map((benefit) => <span class="chip">{benefit}</span>)
+                : <span class="chip">-</span>}
+            </div>
+          </section>
+
+          <div class="safety-note">
+            <Icon name="alert" size={16} />
+            <span><strong>Tips aman:</strong> dwbali.com tidak pernah meminta biaya pendaftaran atau
+            deposit. Laporkan jika ada pihak yang meminta uang atas nama Info DW ini.</span>
+          </div>
+        </main>
+
+        <aside class="job-aside">
+          <section class="aside-block aside-contact" id="kontak">
+            <span class="eyebrow">Kontak Pemberi Info DW</span>
+            <h2>Hubungi {job.employerName}</h2>
+            <p>Klik tombol di bawah untuk melihat kontak.</p>
+            <div class="contact-actions">
+              <button class="btn btn-primary" data-open-contact="email" type="button">
+                <Icon name="mail" size={16} /> Email
+              </button>
+              {job.whatsapp && (
+                <button class="btn btn-primary" data-open-contact="wa" type="button">
+                  <Icon name="chat" size={16} /> WhatsApp
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section class="aside-block">
+            <span class="eyebrow">Info Kerja</span>
+            <div class="detail-facts">
+              <div><span class="fact-label"><Icon name="pin" size={14} /> Area</span><strong><a class="job-location" href={areaHref}>{job.area}</a></strong></div>
+              <div><span class="fact-label"><Icon name="calendar" size={14} /> Tanggal</span><strong>{dateText}</strong></div>
+              <div><span class="fact-label"><Icon name="clock" size={14} /> Jam kerja</span><strong>{job.shift}</strong></div>
+              <div><span class="fact-label"><Icon name="users" size={14} /> Kebutuhan</span><strong>{job.quota} orang</strong></div>
+              <div><span class="fact-label"><Icon name="tag" size={14} /> ID Info DW</span><strong class="detail-id">{job.code}</strong></div>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <section class="job-maps" id="lokasi">
+        <div class="job-maps-head">
+          <span class="eyebrow">Lokasi</span>
+          <h2>Lokasi Kerja · {job.area}, Bali</h2>
+          {job.address && <p><strong>Alamat:</strong> {job.address}</p>}
+          <p>Peta perkiraan area kerja. Konfirmasi titik pasti langsung ke pemberi Info DW.</p>
+        </div>
+        <iframe
+          class="job-maps-frame"
+          src={mapsEmbed}
+          title={`Peta ${job.area}, Bali`}
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          allowfullscreen
+        ></iframe>
+        <a class="btn btn-outline" href={mapsLink} target="_blank" rel="noopener noreferrer">
+          Buka di Google Maps <Icon name="arrow" size={15} />
+        </a>
+      </section>
+    </div>
+
+    <FloatingContact
+      email={email}
+      mailSubject={mailSubject}
+      whatsapp={job.whatsapp ?? ''}
+      waText={waText}
+    />
+    <ContactModal
+      email={email}
+      mailSubject={mailSubject}
+      whatsapp={job.whatsapp ?? ''}
+      waText={waText}
+      employer={job.employerName}
+    />
+    <script>
+      const backLink = document.querySelector<HTMLAnchorElement>('#crumb-back');
+      if (backLink) {
+        const referrer = document.referrer ? new URL(document.referrer) : null;
+        const fromSameSite = referrer && referrer.origin === window.location.origin;
+        if (fromSameSite && referrer.pathname !== window.location.pathname) {
+          backLink.href = referrer.pathname + referrer.search;
+        }
+        backLink.addEventListener('click', (event) => {
+          if (window.history.length > 1) {
+            event.preventDefault();
+            window.history.back();
+          }
+        });
+      }
+    </script>
+  </Layout>
+) : (
+  <Layout title="Halaman tidak ditemukan — dwbali.com" noindex>
+    <div class="container legal-page" style="text-align:center;padding-top:72px;padding-bottom:88px;">
+      <span class="eyebrow" style="margin-bottom:12px;">404</span>
+      <h1 style="margin:0 0 12px;">Halaman tidak ditemukan</h1>
+      <p style="color:var(--muted);margin:0 0 26px;">Info DW ini tidak tersedia untuk Anda.</p>
+      <a class="btn btn-primary" href="/dashboard">Kembali ke dashboard</a>
+    </div>
+  </Layout>
+)}

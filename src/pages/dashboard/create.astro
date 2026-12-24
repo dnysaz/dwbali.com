@@ -1,0 +1,686 @@
+---
+export const prerender = false;
+
+import { and, eq } from 'drizzle-orm';
+import DashboardNav from '../../components/DashboardNav.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { areas, categories } from '../../data/jobs';
+import { db } from '../../db/client';
+import { infoDw } from '../../db/schema';
+import { removeJobImage } from '../api/image';
+import { canUseJobImageKey } from '../../lib/image-keys';
+import { generateInfoDwCode } from '../../lib/jobs';
+import { getDashboardUser } from '../../lib/user';
+import { firstZodError, jobDraftSchema, jobPublishSchema } from '../../lib/validation';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/dashboard');
+}
+
+const idParam = Astro.url.searchParams.get('id');
+const editId = idParam ? Number(idParam) : null;
+
+let existing = null;
+if (editId) {
+  const [row] = await db
+    .select()
+    .from(infoDw)
+    .where(and(eq(infoDw.id, editId), eq(infoDw.ownerEmail, user.email)))
+    .limit(1);
+  if (!row) {
+    return Astro.redirect('/dashboard');
+  }
+  existing = row;
+}
+
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const get = (key: string) => String(data.get(key) ?? '').trim();
+
+  const jobIdRaw = get('jobId');
+  let target = existing;
+  if (jobIdRaw && !target) {
+    const id = Number(jobIdRaw);
+    if (id) {
+      const [row] = await db
+        .select()
+        .from(infoDw)
+        .where(and(eq(infoDw.id, id), eq(infoDw.ownerEmail, user.email)))
+        .limit(1);
+      target = row ?? null;
+    }
+    if (!target) error = 'Lowongan tidak ditemukan.';
+  }
+
+  const submitAction = get('action') === 'draft' ? 'draft' : 'publish';
+  const isDraft = submitAction === 'draft';
+
+  const title = get('title');
+  const employer = get('employer');
+  const typeRaw = get('type');
+  const type = typeRaw === '__other__' ? get('typeOther') : typeRaw;
+  const categoryRaw = get('category');
+  const category = categoryRaw === '__other__' ? get('categoryOther') : categoryRaw;
+  const areaRaw = get('area');
+  const area = areaRaw === '__other__' ? get('areaOther') : areaRaw;
+  const address = get('address');
+  const mapsUrl = get('mapsUrl');
+  const date = get('date');
+  const dateEnd = get('dateEnd');
+  const shift = get('shift');
+  const benefits = get('benefits')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const requirements = get('requirements')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const description = get('description');
+  const whatsapp = get('whatsapp').replace(/[^0-9]/g, '');
+  const email = get('email') || user.email;
+  const imageKeyRaw = get('imageKey');
+  let imageKey = (await canUseJobImageKey(imageKeyRaw, user.email)) ? imageKeyRaw : null;
+
+  const input = {
+    title,
+    employer,
+    type,
+    category,
+    area,
+    address,
+    mapsUrl,
+    date,
+    dateEnd,
+    shift,
+    rate: get('rate'),
+    quota: get('quota') || '1',
+    benefits,
+    requirements,
+    description,
+    whatsapp,
+    email,
+    agree: get('agree'),
+  };
+  const parsed = (isDraft ? jobDraftSchema : jobPublishSchema).safeParse(input);
+  if (!error && !parsed.success) {
+    error = firstZodError(parsed.error);
+  }
+
+  if (!error && parsed.success) {
+    const data = parsed.data;
+    const safeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ? data.email : user.email;
+    const workDate = data.date && data.dateEnd && data.dateEnd !== data.date ? `${data.date} s/d ${data.dateEnd}` : data.date;
+
+    const values = {
+      title: (data.title || 'Draft tanpa judul').slice(0, 180),
+      category: data.category.slice(0, 60),
+      area: data.area.slice(0, 80),
+      address: data.address.slice(0, 500),
+      mapsUrl: data.mapsUrl.slice(0, 500),
+      employerName: data.employer.slice(0, 160),
+      employerType: data.type.slice(0, 60),
+      workDate: workDate.slice(0, 60),
+      shift: data.shift.slice(0, 60),
+      rate: Math.round(data.rate),
+      quota: Math.round(data.quota),
+      benefits: data.benefits.slice(0, 20).map((item) => item.slice(0, 120)),
+      requirements: data.requirements.slice(0, 20).map((item) => item.slice(0, 120)),
+      description: data.description.slice(0, 4000),
+      whatsapp: data.whatsapp.slice(0, 32),
+      email: safeEmail.slice(0, 160),
+      imageKey,
+      status: isDraft ? 'draft' : 'pending',
+      rejectionReason: null,
+    };
+
+    if (target) {
+      await db.update(infoDw).set(values).where(eq(infoDw.id, target.id));
+      if (target.imageKey && target.imageKey !== imageKey) {
+        try {
+          await removeJobImage(target.imageKey);
+        } catch {
+          // Abaikan jika gambar lama sudah tidak ada.
+        }
+      }
+    } else {
+      const slugBase = (title || 'draft')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 140);
+      const slug = `${slugBase || 'info-dw'}-${Math.random().toString(36).slice(2, 6)}`;
+
+      let inserted = false;
+      for (let attempt = 0; attempt < 5 && !inserted; attempt += 1) {
+        try {
+          await db.insert(infoDw).values({
+            ...values,
+            slug,
+            code: await generateInfoDwCode(),
+            ownerEmail: user.email,
+          });
+          inserted = true;
+        } catch (err) {
+          const code = (err as { code?: string })?.code;
+          const message = err instanceof Error ? err.message : '';
+          const isDuplicate = code === '23505' || /duplicate key/i.test(message);
+          if (!isDuplicate || attempt === 4) throw err;
+        }
+      }
+    }
+
+    return Astro.redirect(isDraft ? '/dashboard?draft=1' : '/dashboard?created=1');
+  }
+}
+
+const job = existing;
+const jobIdValue = job ? String(job.id) : '';
+const employerTypes = ['Hotel', 'Villa', 'Restoran / Café', 'Beach Club', 'Spa', 'Event Organizer'];
+const currentType = job?.employerType ?? '';
+const isOtherType = currentType !== '' && !employerTypes.includes(currentType);
+const selectedType = isOtherType ? '__other__' : currentType;
+const currentCategory = job?.category ?? '';
+const isOtherCategory = currentCategory !== '' && !(categories as string[]).includes(currentCategory);
+const selectedCategory = isOtherCategory ? '__other__' : currentCategory;
+const currentArea = job?.area ?? '';
+const isOtherArea = currentArea !== '' && !areas.includes(currentArea);
+const selectedArea = isOtherArea ? '__other__' : currentArea;
+const workDateRaw = job?.workDate ?? '';
+const [dateStartVal, dateEndVal = ''] = workDateRaw.split(' s/d ');
+const pageTitle = job ? 'Edit Info DW' : 'Buat Info DW';
+---
+
+<Layout title={`${pageTitle} — dwbali.com`} noindex>
+  <div class="container dash-page">
+    <header class="dash-hero">
+      <div>
+        <span class="eyebrow">Dasbor</span>
+        <h1 class="dash-title">{pageTitle}</h1>
+        <p class="dash-sub">
+          {job
+            ? 'Perbarui data Info DW Anda, lalu klik Simpan.'
+            : 'Lengkapi data di bawah untuk memasang Info DW baru.'}
+        </p>
+      </div>
+    </header>
+    <DashboardNav active="create" user={user} />
+
+    <div class="panel">
+      {error && <div class="dash-error">{error}</div>}
+
+      <form method="post" id="post-form" novalidate data-job-id={jobIdValue} data-has-error={error ? '1' : '0'}>
+        {job && <input type="hidden" name="jobId" value={jobIdValue} />}
+
+        <nav class="form-steps" id="form-steps" aria-label="Langkah pengisian form">
+          <span class="form-step-tab active" data-step-tab="0"><span>1</span> Info Usaha</span>
+          <span class="form-step-sep" aria-hidden="true"><Icon name="chevrons-right" size={14} /></span>
+          <span class="form-step-tab" data-step-tab="1"><span>2</span> Detail Kerja</span>
+          <span class="form-step-sep" aria-hidden="true"><Icon name="chevrons-right" size={14} /></span>
+          <span class="form-step-tab" data-step-tab="2"><span>3</span> Gambar &amp; Lokasi</span>
+        </nav>
+
+        <div class="form-step" data-step="0">
+          <div class="form-grid">
+            <div class="field full">
+              <label for="f-title">Judul Info DW *</label>
+              <input id="f-title" name="title" type="text" value={job?.title ?? ''} placeholder="Contoh: Housekeeping Villa (Daily)" required />
+            </div>
+            <div class="field">
+              <label for="f-employer">Nama usaha *</label>
+              <input id="f-employer" name="employer" type="text" value={job?.employerName ?? ''} placeholder="Contoh: Villa Sari Purnama" required />
+            </div>
+            <div class="field">
+              <label for="f-type">Jenis usaha *</label>
+              <select id="f-type" name="type" required>
+                <option value="">Pilih jenis</option>
+                {employerTypes.map((opt) => (
+                  <option selected={selectedType === opt}>{opt}</option>
+                ))}
+                <option value="__other__" selected={selectedType === '__other__'}>Lainnya</option>
+              </select>
+            </div>
+            <div class="field full" id="type-other-field" hidden>
+              <label for="f-type-other">Jenis usaha lainnya *</label>
+              <input id="f-type-other" name="typeOther" type="text" maxlength="60" value={isOtherType ? currentType : ''} placeholder="Tulis jenis usaha, contoh: Villa Private" />
+            </div>
+            <div class="field">
+              <label for="f-category">Posisi *</label>
+              <select id="f-category" name="category" required>
+                <option value="">Pilih posisi</option>
+                {categories.map((cat) => (
+                  <option selected={selectedCategory === cat}>{cat}</option>
+                ))}
+                <option value="__other__" selected={selectedCategory === '__other__'}>Lainnya</option>
+              </select>
+            </div>
+            <div class="field full" id="category-other-field" hidden>
+              <label for="f-category-other">Posisi lainnya *</label>
+              <input id="f-category-other" name="categoryOther" type="text" maxlength="60" value={isOtherCategory ? currentCategory : ''} placeholder="Tulis posisi, contoh: Barista" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-step" data-step="1" hidden>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f-date">Tanggal mulai *</label>
+              <input id="f-date" name="date" type="date" value={dateStartVal} required />
+            </div>
+            <div class="field">
+              <label for="f-date-end">Tanggal selesai</label>
+              <input id="f-date-end" name="dateEnd" type="date" value={dateEndVal} min={dateStartVal} />
+            </div>
+            <div class="field">
+              <label for="f-shift">Jam kerja *</label>
+              <input id="f-shift" name="shift" type="text" value={job?.shift ?? ''} placeholder="Contoh: 08.00 – 15.00" required />
+            </div>
+            <div class="field">
+              <label for="f-rate">Rate per hari (Rp) *</label>
+              <input id="f-rate" name="rate" type="number" min="0" value={job?.rate ? job.rate : ''} placeholder="Contoh: 120000" required />
+            </div>
+            <div class="field">
+              <label for="f-quota">Jumlah orang *</label>
+              <input id="f-quota" name="quota" type="number" min="1" value={job ? job.quota : 1} required />
+            </div>
+            <div class="field full">
+              <label for="f-benefits">Benefit (pisahkan dengan koma)</label>
+              <input id="f-benefits" name="benefits" type="text" value={(job?.benefits ?? []).join(', ')} placeholder="Makan siang, Transport, Seragam" />
+            </div>
+            <div class="field full">
+              <label for="f-requirements">Persyaratan (pisahkan dengan koma)</label>
+              <input id="f-requirements" name="requirements" type="text" value={(job?.requirements ?? []).join(', ')} placeholder="Berpengalaman minimal 1 tahun, Bisa bahasa Inggris dasar" />
+            </div>
+            <div class="field full">
+              <div class="field-label-row">
+                <label for="f-desc">Deskripsi singkat *</label>
+                <button type="button" class="desc-tip-link" id="open-desc-tip">Tips aman <Icon name="arrow-up-right" size={12} /></button>
+              </div>
+              <textarea id="f-desc" name="description" rows="3" placeholder="Tugas dan kondisi kerja..." required>{job?.description ?? ''}</textarea>
+            </div>
+            <div class="field">
+              <label for="f-wa">Nomor WhatsApp kontak *</label>
+              <input id="f-wa" name="whatsapp" type="tel" value={job?.whatsapp ?? ''} placeholder="62812xxxxxxxxx" required />
+            </div>
+            <div class="field">
+              <label for="f-email">Email yang bisa dihubungi *</label>
+              <input id="f-email" name="email" type="email" value={job?.email || user.email} required />
+              <small class="profile-hint">Bawaan email login. Bisa diganti manual.</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-step" data-step="2" hidden>
+          <div class="form-grid">
+            <div class="field full">
+              <label>Thumbnail DW</label>
+              <div class="thumb-editor">
+                <label class="thumb-picker" for="thumb-file" title="Pilih gambar thumbnail">
+                  <span class="thumb-frame" id="thumb-frame">
+                    {job?.imageKey ? (
+                      <img src={`/api/image?key=${encodeURIComponent(job.imageKey)}`} alt="Thumbnail" />
+                    ) : (
+                      <span class="thumb-empty">Belum ada gambar</span>
+                    )}
+                  </span>
+                  <span class="thumb-overlay">Pilih Gambar</span>
+                </label>
+                <div class="thumb-info">
+                  <p class="avatar-hint">Gambar ini muncul di post Info DW. JPG, PNG, atau WebP.<br />Maks 512 KB, otomatis dikompres jadi WebP maks 96 KB.</p>
+                  <p class="avatar-status" id="thumb-status" role="status"></p>
+                  <button type="button" class="btn btn-outline thumb-remove" id="thumb-remove" hidden={!job?.imageKey}>
+                    Hapus gambar
+                  </button>
+                </div>
+              </div>
+              <input id="thumb-file" type="file" accept="image/*" style="display:none;" />
+              <input type="hidden" name="imageKey" id="image-key" value={job?.imageKey ?? ''} data-saved-key={job?.imageKey ?? ''} />
+            </div>
+            <div class="field">
+              <label for="f-area">Area *</label>
+              <select id="f-area" name="area" required>
+                <option value="">Pilih area</option>
+                {areas.map((area) => (
+                  <option selected={selectedArea === area}>{area}</option>
+                ))}
+                <option value="__other__" selected={selectedArea === '__other__'}>Lainnya</option>
+              </select>
+            </div>
+            <div class="field full" id="area-other-field" hidden>
+              <label for="f-area-other">Area lainnya *</label>
+              <input id="f-area-other" name="areaOther" type="text" maxlength="80" value={isOtherArea ? currentArea : ''} placeholder="Tulis area, contoh: Candidasa" />
+            </div>
+            <div class="field full">
+              <label for="f-address">Alamat lengkap / lokasi *</label>
+              <textarea id="f-address" name="address" rows="2" maxlength="500" placeholder="Contoh: Jl. Pantai Batu Bolong No. 10, Canggu, Badung, Bali" required>{job?.address ?? ''}</textarea>
+            </div>
+            <div class="field full">
+              <label for="f-maps">Link Google Maps</label>
+              <input id="f-maps" name="mapsUrl" type="url" maxlength="500" value={job?.mapsUrl ?? ''} placeholder="Contoh: https://maps.app.goo.gl/xxxxxx" />
+              <small class="profile-hint">Tempel link lokasi dari Google Maps. Opsional.</small>
+            </div>
+          </div>
+
+          <label class="agree-label">
+            <input id="f-agree" type="checkbox" name="agree" required />
+            <span>Saya setuju dengan semua <a href="/privasi" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Kebijakan Privasi</a> dan <a href="/ketentuan" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Syarat Penggunaan</a> dwbali.com</span>
+          </label>
+        </div>
+
+        <div class="form-actions form-footer">
+          <button type="button" class="btn btn-outline" id="step-prev" hidden>Kembali</button>
+          <button type="button" class="btn btn-primary" id="step-next">Lanjut</button>
+          <button class="btn btn-primary" type="submit" name="action" value="publish" id="publish-btn" disabled hidden>
+            {job ? 'Simpan' : 'Post Info DW'}
+          </button>
+          <button class="btn btn-outline" type="submit" name="action" value="draft" id="draft-btn" hidden>
+            Simpan Draft
+          </button>
+          <a class="btn btn-outline" href="/dashboard">Batal</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    import { compressThumbnail } from '../../lib/image';
+    import { confirmModal } from '../../lib/confirm-modal';
+
+    const descTipBtn = document.querySelector<HTMLButtonElement>('#open-desc-tip');
+    descTipBtn?.addEventListener('click', () => {
+      confirmModal({
+        title: 'Tips Deskripsi Singkat',
+        message:
+          'Hindari menuliskan nomor telepon atau WhatsApp di bagian Deskripsi. Kontak hanya dapat dilihat oleh pengguna yang sudah login, sehingga Info DW Anda lebih aman dari spam, penipuan, dan penyalahgunaan. Tulis kontak hanya di kolom Nomor WhatsApp kontak dan Email yang tersedia.',
+        confirmText: 'Mengerti',
+        showCancel: false,
+      });
+    });
+
+    const form = document.querySelector<HTMLFormElement>('#post-form')!;
+    const thumbInput = document.querySelector<HTMLInputElement>('#thumb-file')!;
+    const thumbFrame = document.querySelector<HTMLElement>('#thumb-frame')!;
+    const thumbStatus = document.querySelector<HTMLElement>('#thumb-status')!;
+    const imageKeyInput = document.querySelector<HTMLInputElement>('#image-key')!;
+    const thumbRemoveBtn = document.querySelector<HTMLButtonElement>('#thumb-remove')!;
+
+    const jobId = form.dataset.jobId || '';
+    const hasError = form.dataset.hasError === '1';
+    const storageKey = `dwbali_form_${jobId || 'new'}`;
+    const isNewJob = !jobId;
+    const fieldNames = [
+      'title', 'employer', 'type', 'typeOther', 'category', 'categoryOther', 'area', 'areaOther',
+      'address', 'mapsUrl',
+      'date', 'dateEnd', 'shift', 'rate', 'quota', 'benefits', 'requirements', 'description', 'whatsapp', 'email',
+    ];
+
+    const getField = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+
+    function showThumb(url: string) {
+      thumbFrame.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = 'Preview thumbnail';
+      thumbFrame.appendChild(img);
+    }
+
+    function saveToStorage() {
+      const data: Record<string, string> = {};
+      for (const name of fieldNames) {
+        const el = getField(name);
+        if (el) data[name] = el.value;
+      }
+      data.imageKey = imageKeyInput.value;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(data));
+      } catch {
+        // localStorage bisa tidak tersedia.
+      }
+    }
+
+    function restoreFromStorage(): boolean {
+      let raw: string | null = null;
+      try {
+        raw = localStorage.getItem(storageKey);
+      } catch {
+        return false;
+      }
+      if (!raw) return false;
+
+      try {
+        const data = JSON.parse(raw) as Record<string, string>;
+        for (const name of fieldNames) {
+          const el = getField(name);
+          if (el && typeof data[name] === 'string') el.value = data[name];
+        }
+        if (typeof data.imageKey === 'string' && data.imageKey.startsWith('jobs/')) {
+          imageKeyInput.value = data.imageKey;
+          showThumb(`/api/image?key=${encodeURIComponent(data.imageKey)}`);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    // Bersihkan data tersimpan setelah simpan berhasil (halaman dibuka lagi tanpa error).
+    try {
+      const clearKey = sessionStorage.getItem('dwbali_clear_key');
+      if (!hasError) {
+        if (clearKey === storageKey) {
+          localStorage.removeItem(storageKey);
+          sessionStorage.removeItem('dwbali_clear_key');
+        } else if (clearKey) {
+          sessionStorage.removeItem('dwbali_clear_key');
+        }
+      } else {
+        sessionStorage.removeItem('dwbali_clear_key');
+      }
+    } catch {
+      // Abaikan.
+    }
+
+    if (isNewJob) {
+      // Form Buat selalu mulai kosong, kecuali saat kembali karena gagal validasi server.
+      if (hasError) {
+        restoreFromStorage();
+      } else {
+        try {
+          localStorage.removeItem(storageKey);
+        } catch {
+          // localStorage bisa tidak tersedia.
+        }
+      }
+    } else {
+      restoreFromStorage();
+    }
+
+    form.addEventListener('input', saveToStorage);
+    form.addEventListener('change', saveToStorage);
+    form.addEventListener('submit', (event) => {
+      const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
+      const isDraft = submitter?.value === 'draft';
+      if (!isDraft) {
+        for (let i = 0; i < stepEls.length; i++) {
+          if (!validateStep(i)) {
+            event.preventDefault();
+            return;
+          }
+        }
+      }
+      saveToStorage();
+      try {
+        sessionStorage.setItem('dwbali_clear_key', storageKey);
+      } catch {
+        // Abaikan.
+      }
+    });
+
+    thumbInput.addEventListener('change', async () => {
+      const file = thumbInput.files?.[0];
+      if (!file) return;
+
+      thumbStatus.className = 'avatar-status';
+      thumbStatus.textContent = 'Memproses gambar...';
+      thumbInput.disabled = true;
+
+      try {
+        const { blob, previewUrl } = await compressThumbnail(file);
+        showThumb(previewUrl);
+
+        thumbStatus.textContent = 'Mengunggah...';
+        const uploadForm = new FormData();
+        uploadForm.append('file', blob, 'thumbnail.webp');
+        const res = await fetch('/api/image?kind=job', { method: 'POST', body: uploadForm });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'Upload thumbnail gagal.');
+
+        const previousKey = imageKeyInput.value;
+        const savedKey = imageKeyInput.dataset.savedKey || '';
+        imageKeyInput.value = result.key;
+        saveToStorage();
+        thumbRemoveBtn.hidden = false;
+
+        // Hapus langsung gambar sementara dari upload sebelumnya agar bucket tidak menumpuk.
+        // Gambar yang masih tersimpan di DB dihapus server setelah form berhasil disimpan.
+        if (previousKey && previousKey !== result.key && previousKey !== savedKey) {
+          fetch(`/api/image?key=${encodeURIComponent(previousKey)}`, { method: 'DELETE' }).catch(() => {});
+        }
+
+        thumbStatus.className = 'avatar-status ok';
+        thumbStatus.textContent = `Thumbnail siap (${Math.max(1, Math.round(blob.size / 1024))} KB).`;
+      } catch (err) {
+        thumbStatus.className = 'avatar-status err';
+        thumbStatus.textContent = err instanceof Error ? err.message : 'Upload thumbnail gagal.';
+      } finally {
+        thumbInput.disabled = false;
+        thumbInput.value = '';
+      }
+    });
+
+    thumbRemoveBtn.addEventListener('click', () => {
+      const previousKey = imageKeyInput.value;
+      const savedKey = imageKeyInput.dataset.savedKey || '';
+      imageKeyInput.value = '';
+      saveToStorage();
+      thumbFrame.innerHTML = '';
+      const empty = document.createElement('span');
+      empty.className = 'thumb-empty';
+      empty.textContent = 'Belum ada gambar';
+      thumbFrame.appendChild(empty);
+      thumbRemoveBtn.hidden = true;
+      // Gambar tersimpan di DB akan dihapus server saat form disimpan;
+      // gambar hasil upload sementara langsung dibersihkan dari bucket.
+      if (previousKey && previousKey !== savedKey) {
+        fetch(`/api/image?key=${encodeURIComponent(previousKey)}`, { method: 'DELETE' }).catch(() => {});
+      }
+      thumbStatus.className = 'avatar-status';
+      thumbStatus.textContent = 'Gambar akan dihapus dari bucket saat Info DW disimpan.';
+    });
+
+    function bindOther(selectId: string, fieldId: string, inputId: string) {
+      const select = document.querySelector<HTMLSelectElement>(selectId)!;
+      const field = document.querySelector<HTMLElement>(fieldId)!;
+      const input = document.querySelector<HTMLInputElement>(inputId)!;
+
+      const toggle = () => {
+        const isOther = select.value === '__other__';
+        field.hidden = !isOther;
+        input.required = isOther;
+      };
+
+      select.addEventListener('change', () => {
+        toggle();
+        if (select.value === '__other__') input.focus();
+      });
+      toggle();
+    }
+
+    const agreeInput = document.querySelector<HTMLInputElement>('#f-agree')!;
+    const publishBtn = document.querySelector<HTMLButtonElement>('#publish-btn')!;
+    const syncPublish = () => {
+      publishBtn.disabled = !agreeInput.checked;
+    };
+    agreeInput.addEventListener('change', syncPublish);
+    syncPublish();
+
+    bindOther('#f-type', '#type-other-field', '#f-type-other');
+    bindOther('#f-category', '#category-other-field', '#f-category-other');
+    bindOther('#f-area', '#area-other-field', '#f-area-other');
+
+    const stepEls = Array.from(document.querySelectorAll<HTMLElement>('.form-step'));
+    const stepTabs = Array.from(document.querySelectorAll<HTMLElement>('[data-step-tab]'));
+    const prevBtn = document.querySelector<HTMLButtonElement>('#step-prev')!;
+    const nextBtn = document.querySelector<HTMLButtonElement>('#step-next')!;
+    const draftBtn = document.querySelector<HTMLButtonElement>('#draft-btn')!;
+    let currentStep = 0;
+
+    function invalidFieldInStep(index: number) {
+      const fields = Array.from(
+        stepEls[index].querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')
+      );
+      for (const field of fields) {
+        if (field.type === 'hidden') continue;
+        if (field.closest('.field[hidden]')) continue;
+        if (!field.checkValidity()) return field;
+      }
+      return null;
+    }
+
+    function showStep(index: number) {
+      currentStep = Math.max(0, Math.min(stepEls.length - 1, index));
+      stepEls.forEach((stepEl, i) => {
+        stepEl.hidden = i !== currentStep;
+      });
+      stepTabs.forEach((tab, i) => {
+        tab.classList.toggle('active', i === currentStep);
+        tab.classList.toggle('done', i < currentStep);
+        tab.setAttribute('aria-current', i === currentStep ? 'step' : 'false');
+      });
+      prevBtn.hidden = currentStep === 0;
+      nextBtn.hidden = currentStep === stepEls.length - 1;
+      publishBtn.hidden = currentStep !== stepEls.length - 1;
+      draftBtn.hidden = currentStep !== stepEls.length - 1;
+    }
+
+    function validateStep(index: number): boolean {
+      const invalid = invalidFieldInStep(index);
+      if (invalid) {
+        showStep(index);
+        invalid.reportValidity();
+        return false;
+      }
+      if (index === stepEls.length - 1 && !agreeInput.checked) {
+        showStep(index);
+        agreeInput.reportValidity();
+        return false;
+      }
+      return true;
+    }
+
+    nextBtn.addEventListener('click', () => {
+      if (validateStep(currentStep)) showStep(currentStep + 1);
+    });
+
+    prevBtn.addEventListener('click', () => {
+      showStep(currentStep - 1);
+    });
+
+    stepTabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => {
+        if (i > currentStep) {
+          for (let s = currentStep; s < i; s++) {
+            if (!validateStep(s)) return;
+          }
+        }
+        showStep(i);
+      });
+    });
+
+    showStep(0);
+  </script>
+</Layout>

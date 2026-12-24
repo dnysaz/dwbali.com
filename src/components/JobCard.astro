@@ -1,0 +1,58 @@
+---
+import Icon from './Icon.astro';
+import { slugify, type Job } from '../data/jobs';
+import { categoryImage } from '../lib/jobs';
+
+interface Props {
+  job: Job;
+}
+
+const { job } = Astro.props;
+
+const imageSrc = job.imageSrc || categoryImage(job.category);
+const detailHref = job.slug ? `/info-dw/${job.slug}` : `/info-dw/${slugify(job.title)}`;
+---
+
+<article class="job-card" data-href={detailHref} data-area={job.area} data-category={job.category} data-rate={job.rateValue} data-verified={String(job.verified)} data-search={`${job.title} ${job.employer} ${job.area} ${job.category}`.toLowerCase()}>
+  <a class="job-card-link" href={detailHref} aria-label={`Lihat detail ${job.title} di ${job.area}`}></a>
+  <img class="job-image" src={imageSrc} alt={`Foto ${job.category}`} width="190" height="150" loading="lazy" />
+
+  <div class="job-main">
+    <div class="badges">
+      <span class="badge">{job.category}</span>
+      {
+        job.verified
+          ? <span class="badge badge-verified"><Icon name="check-circle" size={13} /> Aktif</span>
+          : <span class="badge badge-unverified">Menunggu persetujuan</span>
+      }
+    </div>
+    <h3>{job.title}</h3>
+    <div class="job-employer">{job.employer} · {job.employerType}</div>
+
+    <div class="job-meta">
+      <div class="job-meta-loc">
+        <span><Icon name="pin" size={14} /> <a class="job-location" href={`/location/${slugify(job.area)}`}>{job.area}</a></span>
+        <span><Icon name="calendar" size={14} /> <span class="job-meta-text">{job.date}</span></span>
+      </div>
+      <span><Icon name="clock" size={14} /> <span class="job-meta-text">{job.shift}</span></span>
+      <span><Icon name="users" size={14} /> <span class="job-meta-text">{job.quota} orang</span></span>
+    </div>
+
+    <div class="chips">
+      {job.benefits.map((benefit) => <span class="chip">{benefit}</span>)}
+    </div>
+  </div>
+
+  <div class="job-side">
+    <div class="rate">
+      <strong>{job.rate.split(' / ')[0]}</strong>
+      <span>per hari</span>
+    </div>
+    <div class="job-foot">
+      <a class="btn btn-outline" href={detailHref}>
+        Selengkapnya <Icon name="arrow" size={15} />
+      </a>
+    </div>
+  </div>
+</article>
+

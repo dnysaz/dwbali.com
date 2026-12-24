@@ -1,0 +1,542 @@
+---
+export const prerender = false;
+
+import { and, count, desc, eq, type SQL } from 'drizzle-orm';
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { reports, infoDw } from '../../db/schema';
+import { isAdminEmail } from '../../lib/admin';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { getDashboardUser } from '../../lib/user';
+import { formatLongDate, normalizeStatus, statusLabel } from '../../lib/jobs';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/api/auth/google?next=%2Fadmin%2Flaporan');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+
+const reportCount = admin ? await getAdminReportCount() : 0;
+const updated = admin ? Astro.url.searchParams.get('updated') : null;
+const notice =
+  updated === 'rejected'
+    ? 'Info DW ditolak dan laporan ditutup.'
+    : updated === 'ignored'
+      ? 'Laporan diabaikan dan ditandai selesai.'
+      : updated === 'dismissed'
+        ? 'Laporan ditandai selesai.'
+        : '';
+const formError =
+  admin && Astro.url.searchParams.get('error') === 'reason'
+    ? 'Alasan penolakan wajib diisi.'
+    : '';
+
+// Neon HTTP dapat membaca replika yang tertinggal ~0,3 detik setelah write.
+// Pastikan perubahan sudah terlihat sebelum redirect agar halaman tujuan tidak menampilkan laporan lama.
+const waitForConsistency = async (conditions: SQL[], matches: (total: number) => boolean) => {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const [row] = await db
+      .select({ total: count() })
+      .from(reports)
+      .where(and(...conditions));
+    if (matches(Number(row?.total ?? 0))) return;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+};
+
+if (admin && Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const action = String(data.get('action') ?? '');
+  const infoDwId = Number(data.get('infoDwId'));
+  const reportId = Number(data.get('reportId'));
+
+  if (action === 'reject-and-resolve' && infoDwId) {
+    const reason = String(data.get('reason') ?? '').trim().slice(0, 500);
+    if (!reason) {
+      return Astro.redirect('/admin/laporan?error=reason');
+    }
+    const [target] = await db.select().from(infoDw).where(eq(infoDw.id, infoDwId)).limit(1);
+    if (target && target.status !== 'rejected') {
+      await db
+        .update(infoDw)
+        .set({ status: 'rejected', rejectionReason: reason })
+        .where(eq(infoDw.id, infoDwId));
+    }
+    await db
+      .update(reports)
+      .set({
+        status: 'resolved',
+        resolution: 'rejected',
+        resolvedAt: new Date(),
+        resolvedBy: user.email,
+      })
+      .where(and(eq(reports.infoDwId, infoDwId), eq(reports.status, 'pending')));
+    await waitForConsistency(
+      [eq(reports.infoDwId, infoDwId), eq(reports.status, 'pending')],
+      (total) => total === 0
+    );
+    return Astro.redirect('/admin/laporan?status=pending&updated=rejected');
+  }
+
+  if (action === 'ignore-reports' && infoDwId) {
+    await db
+      .update(reports)
+      .set({
+        status: 'resolved',
+        resolution: 'ignored',
+        resolvedAt: new Date(),
+        resolvedBy: user.email,
+      })
+      .where(and(eq(reports.infoDwId, infoDwId), eq(reports.status, 'pending')));
+    await waitForConsistency(
+      [eq(reports.infoDwId, infoDwId), eq(reports.status, 'pending')],
+      (total) => total === 0
+    );
+    return Astro.redirect('/admin/laporan?status=pending&updated=ignored');
+  }
+
+  if (action === 'dismiss-report' && reportId) {
+    await db
+      .update(reports)
+      .set({
+        status: 'resolved',
+        resolution: 'ignored',
+        resolvedAt: new Date(),
+        resolvedBy: user.email,
+      })
+      .where(eq(reports.id, reportId));
+    await waitForConsistency(
+      [eq(reports.id, reportId), eq(reports.status, 'resolved')],
+      (total) => total === 1
+    );
+    return Astro.redirect('/admin/laporan?status=pending&updated=dismissed');
+  }
+
+  return Astro.redirect('/admin/laporan');
+}
+
+const rows = admin
+  ? await db
+      .select({
+        id: reports.id,
+        infoDwId: reports.infoDwId,
+        jobTitle: reports.jobTitle,
+        jobSlug: reports.jobSlug,
+        reporterEmail: reports.reporterEmail,
+        reporterName: reports.reporterName,
+        reason: reports.reason,
+        contact: reports.contact,
+        status: reports.status,
+        resolution: reports.resolution,
+        resolvedAt: reports.resolvedAt,
+        resolvedBy: reports.resolvedBy,
+        createdAt: reports.createdAt,
+        liveTitle: infoDw.title,
+        liveSlug: infoDw.slug,
+        liveCode: infoDw.code,
+        liveStatus: infoDw.status,
+      })
+      .from(reports)
+      .leftJoin(infoDw, eq(reports.infoDwId, infoDw.id))
+      .orderBy(desc(reports.createdAt))
+      .limit(300)
+  : [];
+
+interface ReportItem {
+  id: number;
+  isPending: boolean;
+  resolution: string | null;
+  resolvedText: string | null;
+  resolvedBy: string | null;
+  reporterName: string | null;
+  reporterEmail: string | null;
+  contact: string | null;
+  reason: string;
+  createdText: string;
+}
+
+interface ReportGroup {
+  key: string;
+  infoDwId: number | null;
+  href: string | null;
+  title: string;
+  code: string | null;
+  statusText: string | null;
+  isPending: boolean;
+  resolution: string | null;
+  items: ReportItem[];
+}
+
+const allGroups: ReportGroup[] = [];
+const groupIndex = new Map<string, number>();
+
+for (const row of rows) {
+  const title = row.liveTitle || row.jobTitle || `Info DW #${row.infoDwId ?? '-'}`;
+  const slug = row.liveSlug || row.jobSlug;
+  const href = slug ? `/info-dw/${slug}` : null;
+  const code = row.liveCode ?? null;
+  const statusText = row.liveStatus ? statusLabel(normalizeStatus(row.liveStatus)) : null;
+  const key = row.infoDwId ? `job-${row.infoDwId}` : `deleted-${row.id}`;
+  const isPending = row.status !== 'resolved';
+
+  const item: ReportItem = {
+    id: row.id,
+    isPending,
+    resolution: row.resolution,
+    resolvedText: row.resolvedAt ? formatLongDate(row.resolvedAt) : null,
+    resolvedBy: row.resolvedBy,
+    reporterName: row.reporterName,
+    reporterEmail: row.reporterEmail,
+    contact: row.contact,
+    reason: row.reason,
+    createdText: formatLongDate(row.createdAt),
+  };
+
+  const existingIndex = groupIndex.get(key);
+  if (existingIndex !== undefined) {
+    const group = allGroups[existingIndex];
+    group.items.push(item);
+    if (isPending) group.isPending = true;
+  } else {
+    groupIndex.set(key, allGroups.length);
+    allGroups.push({
+      key,
+      infoDwId: row.infoDwId,
+      href,
+      title,
+      code,
+      statusText,
+      isPending,
+      resolution: row.resolution,
+      items: [item],
+    });
+  }
+}
+
+const pendingCount = allGroups.reduce(
+  (sum, group) => sum + group.items.filter((item) => item.isPending).length,
+  0
+);
+const resolvedCount = allGroups.reduce(
+  (sum, group) => sum + group.items.filter((item) => !item.isPending).length,
+  0
+);
+const statusFilter = Astro.url.searchParams.get('status');
+const activeFilter =
+  statusFilter === 'resolved' || statusFilter === 'all' ? statusFilter : 'pending';
+const filterTabs = [
+  { key: 'pending', label: 'Menunggu', count: pendingCount },
+  { key: 'resolved', label: 'Selesai', count: resolvedCount },
+  { key: 'all', label: 'Semua', count: pendingCount + resolvedCount },
+];
+
+const groups = allGroups
+  .map((group) => ({
+    ...group,
+    items: group.items.filter((item) =>
+      activeFilter === 'all'
+        ? true
+        : activeFilter === 'pending'
+          ? item.isPending
+          : !item.isPending
+    ),
+  }))
+  .filter((group) => group.items.length > 0);
+
+const resolutionLabel = (resolution: string | null) =>
+  resolution === 'rejected'
+    ? 'Info DW ditolak'
+    : resolution === 'ignored'
+      ? 'Laporan diabaikan'
+      : 'Selesai ditangani';
+---
+
+<Layout title={admin ? 'Laporan — Admin | dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Laporan <em>Masuk</em></h1>
+            <p class="dash-sub">
+              Satu kartu per Info DW yang dilaporkan. Tolak iklan untuk menindaklanjuti laporan, atau abaikan bila laporan tidak beralasan.
+            </p>
+          </div>
+        </header>
+        <AdminNav active="reports" user={user} reportCount={reportCount} />
+
+        {notice && (
+          <div class="form-success" style="display:flex;" role="status">
+            <Icon name="check-circle" size={16} /> {notice}
+          </div>
+        )}
+
+        {formError && (
+          <div class="dash-error" role="alert">
+            {formError}
+          </div>
+        )}
+
+        <div class="dash-list-head admin-reports-head">
+          <h2>Daftar laporan</h2>
+          <span class="dash-count">
+            <span class="admin-report-tally pending">{pendingCount} menunggu</span>
+            <span class="admin-report-tally-sep">·</span>
+            <span class="admin-report-tally done">{resolvedCount} selesai</span>
+          </span>
+        </div>
+
+        <div class="dash-filters" role="tablist" aria-label="Filter status laporan">
+          {filterTabs.map((tab) => (
+            <a
+              href={`/admin/laporan?status=${tab.key}`}
+              class:list={['dash-filter', tab.key === activeFilter && 'active']}
+              role="tab"
+              aria-selected={tab.key === activeFilter ? 'true' : 'false'}
+            >
+              {tab.label} <span class="dash-filter-count">{tab.count}</span>
+            </a>
+          ))}
+        </div>
+
+        {groups.length === 0 ? (
+          <div class="panel admin-report-empty">
+            <div class="dash-empty">
+              <Icon name="check-circle" size={28} />
+              <p>
+                {activeFilter === 'pending'
+                  ? 'Tidak ada laporan yang menunggu tindakan.'
+                  : activeFilter === 'resolved'
+                    ? 'Belum ada laporan yang selesai ditangani.'
+                    : 'Belum ada laporan masuk dari pengguna.'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div class="admin-report-groups">
+            {groups.map((group) => (
+              <section class:list={['panel', 'admin-report-card', group.isPending && 'needs-action']} aria-label={`Laporan untuk ${group.title}`}>
+                <div class="admin-report-card-head">
+                  <div class="admin-report-card-title">
+                    <div class="admin-report-pills">
+                      {group.isPending ? (
+                        <span class="admin-report-pill pending"><Icon name="clock" size={12} /> Menunggu tindakan</span>
+                      ) : (
+                        <span class="admin-report-pill done"><Icon name="check-circle" size={12} /> {resolutionLabel(group.resolution)}</span>
+                      )}
+                      <span class="admin-report-count">{group.items.length} laporan</span>
+                    </div>
+                    <h3>
+                      {group.href ? (
+                        <a href={group.href} class="admin-report-job-link">{group.title}</a>
+                      ) : (
+                        <span>{group.title} <small>(Info DW sudah dihapus)</small></span>
+                      )}
+                    </h3>
+                    <span class="admin-owner">
+                      {group.code ? `${group.code} · ` : ''}
+                      Status iklan: {group.statusText ?? 'Tidak aktif'}
+                    </span>
+                  </div>
+                </div>
+
+                <ul class="admin-report-list">
+                  {group.items.map((item) => (
+                    <li class:list={['admin-report-entry', !item.isPending && 'is-resolved']}>
+                      <div class="admin-report-entry-main">
+                        <p class="admin-report-sentence">
+                          {item.reporterName ? (
+                            <>
+                              di laporkan oleh{' '}
+                              <strong>
+                                {item.reporterName}
+                                {item.reporterEmail && item.reporterEmail !== item.reporterName
+                                  ? ` (${item.reporterEmail})`
+                                  : ''}
+                              </strong>
+                            </>
+                          ) : (
+                            <>dengan kontak <strong>{item.contact || 'tidak tersedia'}</strong> yang tersedia, </>
+                          )}{' '}
+                          dengan laporan <q>{item.reason}</q>
+                        </p>
+                        <span class="admin-owner">
+                          <Icon name="clock" size={12} /> {item.createdText}
+                          {!item.isPending && (
+                            <> · {resolutionLabel(item.resolution)}{item.resolvedText ? ` (${item.resolvedText})` : ''}</>
+                          )}
+                        </span>
+                      </div>
+                      {item.isPending && !group.infoDwId && (
+                        <form method="post" class="admin-action-form">
+                          <input type="hidden" name="action" value="dismiss-report" />
+                          <input type="hidden" name="reportId" value={item.id} />
+                          <button class="btn btn-outline admin-btn" type="submit">Abaikan</button>
+                        </form>
+                      )}
+                      {item.reporterEmail && (
+                        <button
+                          type="button"
+                          class="admin-copy-btn"
+                          data-copy={item.reporterEmail}
+                          aria-label={`Salin email ${item.reporterEmail}`}
+                          title="Salin email"
+                        >
+                          <Icon name="copy" size={14} />
+                        </button>
+                      )}
+                      {!item.reporterEmail && item.contact && (
+                        <button
+                          type="button"
+                          class="admin-copy-btn"
+                          data-copy={item.contact}
+                          aria-label={`Salin kontak ${item.contact}`}
+                          title="Salin kontak"
+                        >
+                          <Icon name="copy" size={14} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div class="admin-report-actions">
+                  {group.isPending && group.infoDwId && group.href && (
+                    <button
+                      class="btn btn-danger admin-btn"
+                      type="button"
+                      data-reject-report-job={group.infoDwId}
+                      data-reject-report-title={group.title}
+                      data-reject-report-reasons={group.items
+                        .filter((item) => item.isPending)
+                        .map((item) => item.reason.trim())
+                        .filter(Boolean)
+                        .join(' | ')}
+                    >
+                      <Icon name="shield" size={14} /> Tolak Info DW &amp; Tutup Laporan
+                    </button>
+                  )}
+                  {group.isPending && (
+                    <form method="post" class="admin-action-form">
+                      <input type="hidden" name="action" value="ignore-reports" />
+                      <input type="hidden" name="infoDwId" value={group.infoDwId ?? ''} />
+                      <button class="btn btn-outline admin-btn" type="submit">
+                        Abaikan Laporan
+                      </button>
+                    </form>
+                  )}
+                  {group.infoDwId && (
+                    <a class="btn btn-outline admin-btn" href={`/admin/info-dw?focus=${group.infoDwId}`}>
+                      <Icon name="arrow" size={14} /> Buka Moderasi
+                    </a>
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  {
+    admin && (
+      <div class="modal-backdrop" id="report-reject-modal" style="display:none;">
+        <div class="modal reject-modal" role="dialog" aria-modal="true" aria-labelledby="report-reject-title">
+          <h3 id="report-reject-title">Tolak Info DW &amp; Tutup Laporan</h3>
+          <p id="report-reject-sub">
+            Tulis alasan penolakan yang akan tampil di halaman daftar Info DW milik pengguna, lalu tutup semua laporan untuk iklan ini.
+          </p>
+          <ul class="admin-report-reasons" id="report-reject-list"></ul>
+          <form method="post" id="report-reject-form">
+            <input type="hidden" name="action" value="reject-and-resolve" />
+            <input type="hidden" name="infoDwId" id="report-reject-id" value="" />
+            <div class="field">
+              <label for="report-reject-reason">Alasan penolakan *</label>
+              <textarea
+                id="report-reject-reason"
+                name="reason"
+                rows="5"
+                maxlength="500"
+                placeholder="Contoh: Info DW ini tidak sesuai dengan ketentuan dwbali.com. Mohon perbaiki detail tugas, jadwal, atau kontak."
+                required></textarea>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-danger" type="submit">Tolak Info DW</button>
+              <button class="btn btn-outline" type="button" id="report-reject-cancel">Batal</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )
+  }
+
+  <script>
+    const rejectModal = document.querySelector<HTMLElement>('#report-reject-modal');
+    const rejectId = document.querySelector<HTMLInputElement>('#report-reject-id');
+    const rejectReason = document.querySelector<HTMLTextAreaElement>('#report-reject-reason');
+    const rejectSub = document.querySelector<HTMLElement>('#report-reject-sub');
+    const rejectList = document.querySelector<HTMLElement>('#report-reject-list');
+
+    const closeRejectModal = () => {
+      if (rejectModal) rejectModal.style.display = 'none';
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('[data-reject-report-job]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.rejectReportJob || '';
+        const title = btn.dataset.rejectReportTitle || 'Info DW';
+        const reasons = (btn.dataset.rejectReportReasons || '')
+          .split(' | ')
+          .map((text) => text.trim())
+          .filter(Boolean);
+        if (rejectId) rejectId.value = id;
+        if (rejectSub) {
+          rejectSub.textContent = `Tolak "${title}"? Alasan yang Anda tulis akan tampil di halaman daftar Info DW milik pengguna.`;
+        }
+        if (rejectList) {
+          rejectList.innerHTML = '';
+          for (const reason of reasons) {
+            const li = document.createElement('li');
+            li.textContent = reason;
+            rejectList.append(li);
+          }
+          rejectList.hidden = reasons.length === 0;
+        }
+        if (rejectReason) {
+          rejectReason.value = reasons.length ? `Laporan pengguna: ${reasons.join(' | ')}`.slice(0, 500) : '';
+        }
+        if (rejectModal) rejectModal.style.display = 'flex';
+        rejectReason?.focus();
+      });
+    });
+
+    document.querySelector<HTMLFormElement>('#report-reject-form')?.addEventListener('submit', (event) => {
+      const submit = (event as SubmitEvent).submitter as HTMLButtonElement | null;
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = 'Memproses...';
+      }
+    });
+
+    document.querySelector('#report-reject-cancel')?.addEventListener('click', closeRejectModal);
+    rejectModal?.addEventListener('click', (event) => {
+      if (event.target === rejectModal) closeRejectModal();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeRejectModal();
+    });
+  </script>
+</Layout>

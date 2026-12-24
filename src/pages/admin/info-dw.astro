@@ -1,0 +1,494 @@
+---
+export const prerender = false;
+
+import { and, desc, eq } from 'drizzle-orm';
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { infoDw, reports } from '../../db/schema';
+import { isAdminEmail } from '../../lib/admin';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { formatLongDate, jobImageSrc, normalizeStatus, statusLabel } from '../../lib/jobs';
+import { removeJobImage } from '../api/image';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/api/auth/google?next=%2Fadmin%2Finfo-dw');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+const reportCount = admin ? await getAdminReportCount() : 0;
+let adminError = '';
+
+if (admin && Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const action = String(data.get('action') ?? '');
+  const id = Number(data.get('id'));
+  if (id) {
+    const [target] = await db.select().from(infoDw).where(eq(infoDw.id, id)).limit(1);
+    if (target) {
+      if (action === 'approve') {
+        await db
+          .update(infoDw)
+          .set({ status: 'active', rejectionReason: null, verifiedAt: new Date() })
+          .where(eq(infoDw.id, id));
+      } else if (action === 'reject') {
+        const reason = String(data.get('reason') ?? '').trim().slice(0, 500);
+        if (!reason) {
+          adminError = 'Alasan penolakan wajib diisi.';
+        } else {
+          await db
+            .update(infoDw)
+            .set({ status: 'rejected', rejectionReason: reason })
+            .where(eq(infoDw.id, id));
+          // Tolak dari tab moderasi juga menutup laporan pending terkait.
+          await db
+            .update(reports)
+            .set({
+              status: 'resolved',
+              resolution: 'rejected',
+              resolvedAt: new Date(),
+              resolvedBy: user.email,
+            })
+            .where(and(eq(reports.infoDwId, id), eq(reports.status, 'pending')));
+          return Astro.redirect('/admin/info-dw');
+        }
+      } else if (action === 'draft') {
+        await db.update(infoDw).set({ status: 'draft' }).where(eq(infoDw.id, id));
+      } else if (action === 'delete') {
+        // Lepaskan referensi laporan agar snapshot tetap tersimpan saat iklan dihapus.
+        await db.update(reports).set({ infoDwId: null }).where(eq(reports.infoDwId, id));
+        await db.delete(infoDw).where(eq(infoDw.id, id));
+        if (target.imageKey) {
+          try {
+            await removeJobImage(target.imageKey);
+          } catch {
+            // Abaikan jika gambar sudah tidak ada.
+          }
+        }
+      }
+    }
+  }
+  if (!adminError) return Astro.redirect('/admin/info-dw');
+}
+
+const jobs = admin ? await db.select().from(infoDw).orderBy(desc(infoDw.postedAt)) : [];
+const statusCounts = jobs.reduce<Record<string, number>>((acc, job) => {
+  const key = normalizeStatus(job.status);
+  acc[key] = (acc[key] ?? 0) + 1;
+  return acc;
+}, {});
+const focusId = Number(Astro.url.searchParams.get('focus') ?? 0);
+const focusedJob = focusId ? jobs.find((job) => job.id === focusId) : undefined;
+const defaultFilter = focusedJob ? normalizeStatus(focusedJob.status) : 'pending';
+const filterTabs = [
+  { key: 'pending', label: 'Menunggu', count: statusCounts.pending ?? 0 },
+  { key: 'all', label: 'Semua', count: jobs.length },
+  { key: 'active', label: 'Aktif', count: statusCounts.active ?? 0 },
+  { key: 'rejected', label: 'Ditolak', count: statusCounts.rejected ?? 0 },
+  { key: 'draft', label: 'Draft', count: statusCounts.draft ?? 0 },
+];
+const hasDefaultJobs = jobs.some((job) => normalizeStatus(job.status) === defaultFilter);
+
+const jobsData = jobs.map((job) => ({
+  id: job.id,
+  title: job.title,
+  code: job.code,
+  employerName: job.employerName,
+  employerType: job.employerType,
+  ownerEmail: job.ownerEmail ?? '',
+  area: job.area,
+  address: job.address,
+  mapsUrl: job.mapsUrl,
+  workDate: job.workDate,
+  shift: job.shift,
+  rate: Number(job.rate),
+  quota: job.quota,
+  benefits: job.benefits ?? [],
+  requirements: job.requirements ?? [],
+  description: job.description,
+  whatsapp: job.whatsapp ?? '',
+  email: job.email ?? '',
+  status: normalizeStatus(job.status),
+  statusText: statusLabel(job.status),
+  rejectionReason: job.rejectionReason ?? '',
+  postedAt: formatLongDate(job.postedAt),
+  imageSrc: jobImageSrc(job),
+}));
+const jobsJson = JSON.stringify(jobsData)
+  .replace(/</g, '\\u003c')
+  .replace(/>/g, '\\u003e')
+  .replace(/&/g, '\\u0026');
+---
+
+<Layout title={admin ? 'Admin — Moderasi Info DW | dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Moderasi <em>Info DW</em></h1>
+            <p class="dash-sub">Klik judul Info DW untuk melihat detail lengkap. Setujui atau tolak pengajuan dari semua pengguna.</p>
+          </div>
+        </header>
+        <AdminNav active="info-dw" user={user} reportCount={reportCount} />
+
+        {adminError && <div class="dash-error" style="margin-bottom:14px;">{adminError}</div>}
+
+        <div class="dash-list-head">
+          <h2>Semua Info DW</h2>
+          <span class="dash-count">{jobs.length} total</span>
+        </div>
+
+        {jobs.length > 0 && (
+          <div class="dash-filters" role="tablist" aria-label="Filter status Info DW">
+            {filterTabs.map((tab) => (
+              <button
+                type="button"
+                class:list={['dash-filter', tab.key === defaultFilter && 'active']}
+                data-filter={tab.key}
+                role="tab"
+                aria-selected={tab.key === defaultFilter ? 'true' : 'false'}
+              >
+                {tab.label} <span class="dash-filter-count">{tab.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {jobs.length === 0 ? (
+          <div class="dash-empty">
+            <p>Belum ada Info DW dari pengguna.</p>
+          </div>
+        ) : (
+          <div class="dash-list">
+            {jobs.map((job) => (
+              <div class="dash-item admin-item" data-status={normalizeStatus(job.status)} hidden={normalizeStatus(job.status) !== defaultFilter}>
+                <img class="dash-thumb" src={jobImageSrc(job)} alt={job.title} width="96" height="54" loading="lazy" />
+                <div class="dash-item-main">
+                  <strong>
+                    <button type="button" class="dash-item-title admin-title-btn" data-preview-id={job.id}>
+                      {job.title}
+                    </button>
+                  </strong>
+                  <span>{job.employerName} · {job.area} · {job.workDate}</span>
+                  <span class="admin-owner"><Icon name="users" size={12} /> {job.ownerEmail} · {job.code}</span>
+                </div>
+                <div class="dash-item-meta admin-meta">
+                  <span class="dash-rate">Rp{Number(job.rate).toLocaleString('id-ID')} / hari</span>
+                  <span class={normalizeStatus(job.status) === 'active' ? 'badge badge-verified' : 'badge badge-unverified'}>
+                    {statusLabel(job.status)}
+                  </span>
+                  <form method="post" class="admin-action-form">
+                    <input type="hidden" name="id" value={job.id} />
+                    {normalizeStatus(job.status) === 'pending' && (
+                      <button class="btn btn-primary admin-btn" name="action" value="approve" type="submit">Setujui</button>
+                    )}
+                    {normalizeStatus(job.status) !== 'rejected' && (
+                      <button
+                        class="btn btn-outline admin-btn"
+                        type="button"
+                        data-reject-id={job.id}
+                        data-reject-title={`${job.title} — ${job.ownerEmail}`}
+                      >
+                        Tolak
+                      </button>
+                    )}
+                    <button
+                      class="btn btn-danger-outline admin-btn"
+                      name="action"
+                      value="delete"
+                      type="submit"
+                      data-confirm-delete={`Hapus Info DW "${job.title}" milik ${job.ownerEmail}? Tindakan ini permanen.`}
+                    >
+                      Hapus
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {jobs.length > 0 && !hasDefaultJobs && (
+          <p class="dash-filter-empty" id="dash-filter-empty">Tidak ada Info DW untuk status ini.</p>
+        )}
+        {hasDefaultJobs && <p class="dash-filter-empty" id="dash-filter-empty" hidden>Tidak ada Info DW untuk status ini.</p>}
+
+        <script type="application/json" id="admin-jobs-data" data-focus-id={focusId || 0} set:html={jobsJson} />
+
+        <div class="modal-backdrop" id="job-detail-modal" style="display:none;">
+          <div class="modal admin-detail-modal" role="dialog" aria-modal="true" aria-labelledby="jd-title">
+            <div class="admin-detail-head">
+              <div>
+                <h3 id="jd-title"></h3>
+                <p class="admin-detail-code" id="jd-code"></p>
+              </div>
+              <button type="button" class="admin-detail-close" data-close-detail aria-label="Tutup">
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div class="admin-detail-body">
+              <img class="admin-detail-img" id="jd-img" src="" alt="" />
+              <div class="admin-detail-facts" id="jd-facts"></div>
+              <section class="admin-detail-section">
+                <h4>Deskripsi</h4>
+                <p id="jd-desc"></p>
+              </section>
+              <section class="admin-detail-section">
+                <h4>Persyaratan</h4>
+                <div class="chips" id="jd-req"></div>
+              </section>
+              <section class="admin-detail-section">
+                <h4>Benefit</h4>
+                <div class="chips" id="jd-ben"></div>
+              </section>
+              <section class="admin-detail-section" id="jd-reject-wrap" hidden>
+                <h4>Alasan penolakan</h4>
+                <p id="jd-reject" class="admin-detail-reject"></p>
+              </section>
+            </div>
+            <div class="admin-detail-actions" id="jd-actions">
+              <form method="post" class="admin-action-form">
+                <input type="hidden" name="action" value="approve" />
+                <input type="hidden" name="id" id="jd-approve-id" value="" />
+                <button class="btn btn-primary admin-btn" id="jd-approve-btn" type="submit">Setujui</button>
+              </form>
+              <button class="btn btn-outline admin-btn" id="jd-reject-btn" type="button">Tolak</button>
+              <form method="post" class="admin-action-form">
+                <input type="hidden" name="action" value="delete" />
+                <input type="hidden" name="id" id="jd-delete-id" value="" />
+                <button class="btn btn-danger-outline admin-btn" id="jd-delete-btn" type="submit" data-confirm-delete="">
+                  Hapus
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-backdrop" id="reject-modal" style="display:none;">
+          <div class="modal reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-modal-title">
+            <h3 id="reject-modal-title">Tolak Info DW</h3>
+            <p id="reject-modal-sub">Tulis alasan penolakan agar pengguna bisa memperbaiki Info DW-nya.</p>
+            <form method="post" id="reject-form">
+              <input type="hidden" name="action" value="reject" />
+              <input type="hidden" name="id" id="reject-id" value="" />
+              <div class="field">
+                <label for="reject-reason">Alasan penolakan *</label>
+                <textarea
+                  id="reject-reason"
+                  name="reason"
+                  rows="6"
+                  maxlength="500"
+                  placeholder="Contoh: Deskripsi terlalu singkat. Mohon lengkapi tugas, jam kerja, dan benefit."
+                  required></textarea>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-danger" type="submit">Tolak Info DW</button>
+                <button class="btn btn-outline" type="button" id="reject-cancel">Batal</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  <script>
+    import { confirmModal } from '../../lib/confirm-modal';
+
+    const filterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.dash-filter'));
+    const items = Array.from(document.querySelectorAll<HTMLElement>('.admin-item'));
+    const empty = document.querySelector<HTMLElement>('#dash-filter-empty');
+    filterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filter = btn.dataset.filter || 'all';
+        filterButtons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        let shown = 0;
+        items.forEach((item) => {
+          const match = filter === 'all' || item.dataset.status === filter;
+          item.hidden = !match;
+          if (match) shown += 1;
+        });
+        if (empty) empty.hidden = shown > 0;
+      });
+    });
+
+    document.querySelectorAll<HTMLFormElement>('.admin-action-form').forEach((form) => {
+      form.addEventListener('submit', async (event) => {
+        const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
+        const message = submitter?.dataset.confirmDelete;
+        if (!message) return;
+        event.preventDefault();
+        const ok = await confirmModal({
+          title: 'Hapus Info DW?',
+          message,
+          confirmText: 'Ya, hapus',
+          cancelText: 'Batal',
+          danger: true,
+        });
+        if (ok) form.submit();
+      });
+    });
+
+    // Modal tolak dengan alasan.
+    const rejectModal = document.querySelector<HTMLElement>('#reject-modal');
+    const rejectId = document.querySelector<HTMLInputElement>('#reject-id');
+    const rejectReason = document.querySelector<HTMLTextAreaElement>('#reject-reason');
+    const rejectSub = document.querySelector<HTMLElement>('#reject-modal-sub');
+    const openRejectModal = (id: string, title: string) => {
+      if (!rejectModal || !rejectId || !rejectReason) return;
+      rejectId.value = id;
+      rejectReason.value = '';
+      if (rejectSub) {
+        rejectSub.textContent = `Tolak "${title || 'Info DW'}"? Tulis alasan penolakan agar pengguna bisa memperbaiki.`;
+      }
+      rejectModal.style.display = 'flex';
+      rejectReason.focus();
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('[data-reject-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openRejectModal(btn.dataset.rejectId || '', btn.dataset.rejectTitle || 'Info DW');
+      });
+    });
+    const closeReject = () => {
+      if (rejectModal) rejectModal.style.display = 'none';
+    };
+    document.querySelector('#reject-cancel')?.addEventListener('click', closeReject);
+    rejectModal?.addEventListener('click', (event) => {
+      if (event.target === rejectModal) closeReject();
+    });
+
+    // Modal detail lengkap Info DW.
+    const detailModal = document.querySelector<HTMLElement>('#job-detail-modal');
+    const dataEl = document.querySelector<HTMLScriptElement>('#admin-jobs-data');
+    let jobsData: any[] = [];
+    try {
+      jobsData = dataEl?.textContent ? JSON.parse(dataEl.textContent) : [];
+    } catch {
+      jobsData = [];
+    }
+
+    const setText = (selector: string, value: string) => {
+      const el = document.querySelector<HTMLElement>(selector);
+      if (el) el.textContent = value;
+    };
+
+    const addFact = (container: HTMLElement, label: string, value: string) => {
+      const row = document.createElement('div');
+      const labelEl = document.createElement('span');
+      labelEl.className = 'fact-label';
+      labelEl.textContent = label;
+      const valueEl = document.createElement('strong');
+      valueEl.textContent = value || '-';
+      row.append(labelEl, valueEl);
+      container.append(row);
+    };
+
+    const fillChips = (selector: string, list: string[]) => {
+      const container = document.querySelector<HTMLElement>(selector);
+      if (!container) return;
+      container.innerHTML = '';
+      const values = list && list.length > 0 ? list : ['-'];
+      values.forEach((value) => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = value;
+        container.append(chip);
+      });
+    };
+
+    const closeDetail = () => {
+      if (detailModal) detailModal.style.display = 'none';
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('[data-preview-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const job = jobsData.find((item) => String(item.id) === btn.dataset.previewId);
+        if (!job || !detailModal) return;
+        setText('#jd-title', job.title || '-');
+        setText('#jd-code', `${job.code || '-'} · ${job.statusText || ''}`);
+        setText('#jd-desc', job.description || '-');
+        const img = document.querySelector<HTMLImageElement>('#jd-img');
+        if (img) {
+          img.src = job.imageSrc || '';
+          img.alt = job.title || 'Thumbnail Info DW';
+        }
+        const facts = document.querySelector<HTMLElement>('#jd-facts');
+        if (facts) {
+          facts.innerHTML = '';
+          addFact(facts, 'Usaha', job.employerName);
+          addFact(facts, 'Jenis usaha', job.employerType);
+          addFact(facts, 'Area', job.area);
+          addFact(facts, 'Tanggal kerja', job.workDate);
+          addFact(facts, 'Jam kerja', job.shift);
+          addFact(facts, 'Rate', `Rp${Number(job.rate).toLocaleString('id-ID')} / hari`);
+          addFact(facts, 'Kebutuhan', `${job.quota} orang`);
+          addFact(facts, 'Alamat', job.address);
+          addFact(facts, 'Email kontak', job.email);
+          addFact(facts, 'WhatsApp', job.whatsapp);
+          addFact(facts, 'Pemilik akun', job.ownerEmail);
+          addFact(facts, 'Status', job.statusText);
+          addFact(facts, 'Diposting', job.postedAt);
+        }
+        fillChips('#jd-req', job.requirements);
+        fillChips('#jd-ben', job.benefits);
+        const rejectWrap = document.querySelector<HTMLElement>('#jd-reject-wrap');
+        if (rejectWrap) {
+          rejectWrap.hidden = !job.rejectionReason;
+          setText('#jd-reject', job.rejectionReason || '');
+        }
+        const approveId = document.querySelector<HTMLInputElement>('#jd-approve-id');
+        const deleteId = document.querySelector<HTMLInputElement>('#jd-delete-id');
+        if (approveId) approveId.value = String(job.id);
+        if (deleteId) deleteId.value = String(job.id);
+        const approveBtn = document.querySelector<HTMLButtonElement>('#jd-approve-btn');
+        const rejectBtn = document.querySelector<HTMLButtonElement>('#jd-reject-btn');
+        const jdDeleteBtn = document.querySelector<HTMLButtonElement>('#jd-delete-btn');
+        if (approveBtn) approveBtn.hidden = job.status === 'active';
+        if (rejectBtn) rejectBtn.hidden = job.status === 'rejected';
+        if (jdDeleteBtn) {
+          jdDeleteBtn.dataset.confirmDelete = `Hapus Info DW "${job.title}" milik ${job.ownerEmail}? Tindakan ini permanen.`;
+        }
+        detailModal.style.display = 'flex';
+      });
+    });
+
+    document.querySelector<HTMLButtonElement>('#jd-reject-btn')?.addEventListener('click', () => {
+      const id = document.querySelector<HTMLInputElement>('#jd-approve-id')?.value || '';
+      const title = document.querySelector<HTMLElement>('#jd-title')?.textContent || 'Info DW';
+      openRejectModal(id, title);
+    });
+    document.querySelectorAll<HTMLElement>('[data-close-detail]').forEach((btn) => {
+      btn.addEventListener('click', closeDetail);
+    });
+    detailModal?.addEventListener('click', (event) => {
+      if (event.target === detailModal) closeDetail();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      closeDetail();
+      closeReject();
+    });
+
+    const focusId = Number(dataEl?.getAttribute('data-focus-id') ?? 0);
+    if (focusId) {
+      document.querySelector<HTMLButtonElement>(`[data-preview-id="${focusId}"]`)?.click();
+    }
+  </script>
+</Layout>

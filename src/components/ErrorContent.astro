@@ -1,0 +1,36 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  code: string;
+  title: string;
+  message: string;
+  showHome?: boolean;
+}
+
+const { code, title, message, showHome = true } = Astro.props;
+---
+
+<div class="container dash-page error-page">
+  <header class="dash-hero">
+    <div>
+      <span class="eyebrow">Error {code}</span>
+      <h1 class="dash-title">{title}</h1>
+      <p class="dash-sub">{message}</p>
+    </div>
+  </header>
+
+  <div class="login-shell">
+    <div class="login-card error-card">
+      <div class="error-code">{code}</div>
+      <h2>{title}</h2>
+      <p>{message}</p>
+      <div class="form-actions error-actions">
+        {showHome && (
+          <a class="btn btn-primary" href="/"><Icon name="home" size={16} /> Ke Beranda</a>
+        )}
+        <a class="btn btn-outline" href="/semua-dw">Cari Info DW</a>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,286 @@
+---
+export const prerender = false;
+
+import { count, desc, eq } from 'drizzle-orm';
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { infoDw, users } from '../../db/schema';
+import { isAdminEmail } from '../../lib/admin';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/api/auth/google?next=%2Fadmin%2Fusers');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+
+if (admin && Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const action = String(data.get('action') ?? '');
+  const userId = Number(data.get('userId'));
+  if ((action === 'suspend' || action === 'active') && userId) {
+    const [target] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    // Status admin tidak bisa diubah dari sini.
+    if (target && !isAdminEmail(target.email)) {
+      await db
+        .update(users)
+        .set({ status: action === 'suspend' ? 'suspended' : 'active' })
+        .where(eq(users.id, userId));
+      return Astro.redirect('/admin/users?updated=1');
+    }
+  }
+  return Astro.redirect('/admin/users');
+}
+
+const reportCount = admin ? await getAdminReportCount() : 0;
+const saved = admin && Astro.url.searchParams.get('updated') === '1';
+
+const rows = admin
+  ? await db
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        picture: users.picture,
+        status: users.status,
+        lastLoginAt: users.lastLoginAt,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .orderBy(desc(users.lastLoginAt), desc(users.createdAt))
+  : [];
+
+const jobCountRows = admin
+  ? await db
+      .select({ ownerEmail: infoDw.ownerEmail, total: count() })
+      .from(infoDw)
+      .groupBy(infoDw.ownerEmail)
+  : [];
+const jobCountByEmail = new Map(
+  jobCountRows.map((row) => [(row.ownerEmail ?? '').toLowerCase(), Number(row.total)])
+);
+
+const PAGE_SIZE = 50;
+
+const formatDateTime = (value: Date | null) => {
+  if (!value) return '-';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+};
+
+const avatarSrc = (picture: string | null, email: string): string | null => {
+  if (!picture || picture === 'none') return null;
+  if (picture.startsWith('bucket:')) {
+    return `/api/image?kind=avatar&email=${encodeURIComponent(email)}&v=${picture.slice('bucket:'.length)}`;
+  }
+  if (picture.startsWith('/api/image') || picture.startsWith('/api/avatar') || picture.startsWith('data:image/') || picture.startsWith('https://')) {
+    return picture;
+  }
+  return null;
+};
+
+const userRows = rows
+  .map((row) => ({
+    ...row,
+    isAdmin: isAdminEmail(row.email),
+    isSuspended: row.status === 'suspended',
+    displayName: row.name || 'Tanpa nama',
+    createdText: formatDateTime(row.createdAt),
+    avatar: avatarSrc(row.picture, row.email || ''),
+    jobCount: jobCountByEmail.get((row.email || '').toLowerCase()) ?? 0,
+  }))
+  // Admin selalu di paling atas; urutan lainnya mengikuti last login / terdaftar.
+  .sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin));
+const adminCount = userRows.filter((row) => row.isAdmin).length;
+const initialCount = Math.min(PAGE_SIZE, userRows.length);
+---
+
+<Layout title={admin ? 'User — Admin | dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Daftar <em>User</em></h1>
+            <p class="dash-sub">Semua akun Google yang pernah login di dwbali.com. Admin selalu di paling atas dan ditandai biru.</p>
+          </div>
+        </header>
+        <AdminNav active="users" user={user} reportCount={reportCount} />
+
+        {saved && <div class="form-success" style="display:flex;">Status user berhasil diperbarui.</div>}
+
+        <div class="panel admin-users-panel">
+          <div class="dash-list-head admin-users-head">
+            <div>
+              <h2>User terdaftar</h2>
+              <span class="dash-count" id="users-count">{userRows.length} total</span>
+              <span class="admin-count-badge" id="admin-count">
+                <Icon name="shield" size={13} /> {adminCount} Admin
+              </span>
+            </div>
+            <a class="btn btn-outline admin-export-btn" href="/api/admin/users-export">
+              <Icon name="arrow" size={15} /> Download Excel
+            </a>
+          </div>
+
+          {userRows.length === 0 ? (
+            <div class="dash-empty">
+              <p>Belum ada user yang login.</p>
+            </div>
+          ) : (
+            <>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Admin</th>
+                      <th>Email</th>
+                      <th>Info DW</th>
+                      <th>Terdaftar</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="users-tbody">
+                    {userRows.map((row, index) => (
+                      <tr class:list={['admin-user-row', row.isAdmin && 'is-admin', row.isSuspended && 'is-suspended']} hidden={index >= initialCount}>
+                        <td data-label="User">
+                          <div class="admin-user-cell">
+                            {row.avatar ? (
+                              <img class="admin-user-avatar" src={row.avatar} alt="" width="36" height="36" loading="lazy" />
+                            ) : (
+                              <span class="admin-user-avatar avatar-fallback">{row.displayName.charAt(0).toUpperCase()}</span>
+                            )}
+                            <strong>{row.displayName}</strong>
+                          </div>
+                        </td>
+                        <td data-label="Admin">
+                          {row.isAdmin ? (
+                            <span class="admin-true-badge"><Icon name="shield" size={12} /> True</span>
+                          ) : (
+                            <span class="admin-false-badge">False</span>
+                          )}
+                        </td>
+                        <td data-label="Email">
+                          <div class="admin-email-cell">
+                            <span class="admin-email-text">{row.email}</span>
+                            <button
+                              type="button"
+                              class="admin-copy-btn"
+                              data-copy={row.email}
+                              aria-label={`Salin email ${row.email}`}
+                              title="Salin email"
+                            >
+                              <Icon name="copy" size={14} />
+                            </button>
+                          </div>
+                        </td>
+                        <td data-label="Info DW">
+                          {row.jobCount > 0 ? (
+                            <a class="admin-job-count has-jobs" href="/admin/info-dw">{row.jobCount} Info DW</a>
+                          ) : (
+                            <span class="admin-job-count">0</span>
+                          )}
+                        </td>
+                        <td data-label="Terdaftar">{row.createdText}</td>
+                        <td data-label="Action">
+                          {row.isAdmin ? (
+                            <span class="admin-false-badge">—</span>
+                          ) : (
+                            <form method="post" class="admin-user-action-form">
+                              <input type="hidden" name="userId" value={row.id} />
+                              <button
+                                class:list={['admin-status-btn', 'btn-suspend', row.isSuspended && 'is-current']}
+                                name="action"
+                                value="suspend"
+                                type="submit"
+                                disabled={row.isSuspended}
+                              >
+                                Suspend
+                              </button>
+                              <button
+                                class:list={['admin-status-btn', 'btn-active', !row.isSuspended && 'is-current']}
+                                name="action"
+                                value="active"
+                                type="submit"
+                                disabled={!row.isSuspended}
+                              >
+                                Active
+                              </button>
+                            </form>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {userRows.length > initialCount && (
+                <div class="admin-load-more">
+                  <button type="button" class="btn btn-outline" id="users-load-more">
+                    Tampilkan 50 user lagi
+                  </button>
+                  <span class="admin-load-info" id="users-load-info">Menampilkan {initialCount} dari {userRows.length} user</span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  <script>
+    const PAGE_SIZE = 50;
+    const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('.admin-user-row'));
+    const loadMoreBtn = document.querySelector<HTMLButtonElement>('#users-load-more');
+    const loadInfo = document.querySelector<HTMLElement>('#users-load-info');
+    let shown = Math.min(PAGE_SIZE, rows.length);
+
+    const updateInfo = () => {
+      if (loadInfo) loadInfo.textContent = `Menampilkan ${shown} dari ${rows.length} user`;
+      if (loadMoreBtn) {
+        const remaining = rows.length - shown;
+        if (remaining <= 0) {
+          loadMoreBtn.hidden = true;
+        } else {
+          loadMoreBtn.hidden = false;
+          loadMoreBtn.textContent = `Tampilkan ${Math.min(PAGE_SIZE, remaining)} user lagi`;
+        }
+      }
+    };
+
+    updateInfo();
+    loadMoreBtn?.addEventListener('click', () => {
+      const next = Math.min(rows.length, shown + PAGE_SIZE);
+      for (let i = shown; i < next; i++) rows[i].hidden = false;
+      shown = next;
+      updateInfo();
+    });
+  </script>
+</Layout>

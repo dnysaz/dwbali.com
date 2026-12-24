@@ -1,0 +1,33 @@
+---
+export const prerender = false;
+
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Akun ditangguhkan | dwbali.com" noindex>
+  <div class="container dash-page error-page">
+    <header class="dash-hero">
+      <div>
+        <span class="eyebrow">Akun</span>
+        <h1 class="dash-title">Akun <em>Ditangguhkan</em></h1>
+        <p class="dash-sub">Akses akun Anda sedang dinonaktifkan oleh admin dwbali.com.</p>
+      </div>
+    </header>
+
+    <div class="login-shell">
+      <div class="login-card error-card">
+        <div class="error-code" style="color:#b91c1c;"><Icon name="lock" size={44} /></div>
+        <h2>Akun Anda ditangguhkan</h2>
+        <p>
+          Akun Google ini belum bisa dipakai untuk login, mengelola Info DW, atau mengirim laporan.
+          Jika Anda merasa ini kesalahan, silakan hubungi admin dwbali.com.
+        </p>
+        <div class="form-actions error-actions">
+          <a class="btn btn-primary" href="/api/auth/logout"><Icon name="logout" size={16} /> Keluar &amp; Kembali ke Beranda</a>
+          <a class="btn btn-outline" href="/semua-dw">Cari Info DW</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

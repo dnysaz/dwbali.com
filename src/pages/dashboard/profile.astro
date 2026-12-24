@@ -1,0 +1,243 @@
+---
+export const prerender = false;
+
+import { eq, inArray } from 'drizzle-orm';
+import DashboardNav from '../../components/DashboardNav.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { infoDw, reports, users } from '../../db/schema';
+import { clearSessionCookie } from '../../lib/auth';
+import { removeAccountImages } from '../api/image';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/dashboard');
+}
+
+let error = '';
+let deleteError = '';
+let saved = Astro.url.searchParams.get('saved') === '1';
+let formName = '';
+
+if (Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const action = String(data.get('action') ?? '');
+
+  if (action === 'delete-account') {
+    const confirmEmail = String(data.get('confirmEmail') ?? '').trim();
+    if (confirmEmail.toLowerCase() !== user.email.toLowerCase()) {
+      deleteError = 'Email tidak cocok. Ketik email akun Anda dengan benar.';
+    } else {
+      // Hapus semua gambar terkait (avatar dan gambar iklan) dari bucket.
+      const jobIds = await removeAccountImages(user.email);
+
+      if (jobIds.length > 0) {
+        await db.delete(reports).where(inArray(reports.infoDwId, jobIds));
+      }
+      await db.delete(infoDw).where(eq(infoDw.ownerEmail, user.email));
+      await db.delete(users).where(eq(users.email, user.email));
+
+      return new Response(null, {
+        status: 302,
+        headers: {
+          'Location': '/',
+          'Set-Cookie': clearSessionCookie(),
+        },
+      });
+    }
+  } else {
+    const name = String(data.get('name') ?? '').trim();
+    formName = name;
+
+    if (name.length < 1 || name.length > 160) {
+      error = 'Nama wajib diisi dan maksimal 160 karakter.';
+    } else {
+      await db.update(users).set({ name }).where(eq(users.email, user.email));
+      return Astro.redirect('/dashboard/profile?saved=1');
+    }
+  }
+}
+
+const current = error && formName ? { ...user, name: formName } : user;
+---
+
+<Layout title="Profil — dwbali.com" noindex>
+  <div class="container dash-page">
+    <header class="dash-hero">
+      <div>
+        <span class="eyebrow">Dasbor</span>
+        <h1 class="dash-title">Profil</h1>
+        <p class="dash-sub">Kelola nama dan foto profil akun Anda.</p>
+      </div>
+    </header>
+    <DashboardNav active="profile" user={user} />
+
+    <div class="profile-grid">
+    <div class="panel">
+      {error && <div class="dash-error">{error}</div>}
+      {saved && <div class="dash-success">Profil berhasil disimpan.</div>}
+
+      <div class="avatar-editor">
+        <label class="avatar-picker" for="avatar-file" title="Ganti gambar avatar">
+          <span class="avatar-frame" id="avatar-frame">
+            {current.picture ? (
+              <img id="avatar-preview" src={current.picture} alt="Avatar {current.name}" width="96" height="96" />
+            ) : (
+              <span id="avatar-fallback">{current.name.charAt(0).toUpperCase()}</span>
+            )}
+          </span>
+          <span class="avatar-overlay">Ganti</span>
+        </label>
+        <input id="avatar-file" type="file" accept="image/*" style="display:none;" />
+        <div class="avatar-actions">
+          <p class="avatar-hint">JPG, PNG, atau WebP. Maks 512 KB. Otomatis dikompres jadi WebP maks 96 KB.</p>
+          <p class="avatar-status" id="avatar-status" role="status"></p>
+          <button type="button" class="avatar-remove" id="avatar-remove">Hapus gambar</button>
+        </div>
+      </div>
+
+      <form method="post" style="margin-top:24px;">
+        <div class="field">
+          <label for="f-name">Nama *</label>
+          <input id="f-name" name="name" type="text" value={current.name} maxlength="160" required />
+        </div>
+
+        <div class="field" style="margin-top:14px;">
+          <label>Email</label>
+          <input type="email" value={user.email} disabled />
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Simpan Profil</button>
+          <a class="btn btn-outline" href="/dashboard">Kembali</a>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Keamanan</h2>
+      <p style="margin:0 0 16px;">
+        Anda masuk dengan akun Google. Password diatur langsung di akun Google Anda.
+      </p>
+      <a class="btn btn-outline" href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">
+        Ganti Password di Google
+      </a>
+    </div>
+    </div>
+
+    <div class="panel danger-zone">
+      <h2 style="color:#b91c1c;">Hapus Akun</h2>
+      <p style="margin:0 0 16px;">
+        Menghapus akun akan menghapus <strong>semua data dan lowongan</strong> yang pernah Anda buat.
+        Tindakan ini tidak bisa dibatalkan.
+      </p>
+      {deleteError && <div class="dash-error">{deleteError}</div>}
+      <form method="post" id="delete-form">
+        <input type="hidden" name="action" value="delete-account" />
+        <div class="field">
+          <label for="confirm-email">Ketik email Anda untuk konfirmasi *</label>
+          <input id="confirm-email" name="confirmEmail" type="email" placeholder={user.email} autocomplete="off" required />
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-danger" type="submit">Hapus Akun</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    import { confirmModal } from '../../lib/confirm-modal';
+    import { compressAvatar } from '../../lib/image';
+
+    const fileInput = document.querySelector<HTMLInputElement>('#avatar-file')!;
+    const statusEl = document.querySelector<HTMLElement>('#avatar-status')!;
+    const frame = document.querySelector<HTMLElement>('#avatar-frame')!;
+    const removeBtn = document.querySelector<HTMLButtonElement>('#avatar-remove')!;
+    const deleteForm = document.querySelector<HTMLFormElement>('#delete-form')!;
+
+    removeBtn.addEventListener('click', async () => {
+      const ok = await confirmModal({
+        title: 'Hapus gambar avatar?',
+        message: 'Gambar avatar akan dihapus dari akun dan penyimpanan.',
+        confirmText: 'Hapus Gambar',
+        danger: true,
+      });
+      if (!ok) return;
+
+      statusEl.className = 'avatar-status';
+      statusEl.textContent = 'Menghapus...';
+      removeBtn.disabled = true;
+      try {
+        const res = await fetch('/api/image?kind=avatar', { method: 'DELETE' });
+        if (!res.ok) throw new Error('Hapus gambar gagal.');
+        window.location.reload();
+      } catch (err) {
+        statusEl.className = 'avatar-status err';
+        statusEl.textContent = err instanceof Error ? err.message : 'Hapus gambar gagal.';
+        removeBtn.disabled = false;
+      }
+    });
+
+    deleteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!deleteForm.reportValidity()) return;
+      const ok = await confirmModal({
+        title: 'Hapus akun?',
+        message: 'Akun, semua data, gambar, dan lowongan yang pernah dibuat akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.',
+        confirmText: 'Hapus Akun',
+        danger: true,
+      });
+      if (ok) deleteForm.submit();
+    });
+
+    function showPreview(url: string, name: string) {
+      frame.innerHTML = '';
+      const img = document.createElement('img');
+      img.id = 'avatar-preview';
+      img.src = url;
+      img.alt = `Avatar ${name}`;
+      img.width = 96;
+      img.height = 96;
+      frame.appendChild(img);
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+
+      statusEl.className = 'avatar-status';
+      statusEl.textContent = 'Memproses gambar...';
+      fileInput.disabled = true;
+
+      try {
+        const { blob } = await compressAvatar(file);
+        showPreview(URL.createObjectURL(blob), 'baru');
+
+        statusEl.textContent = 'Mengunggah...';
+        const form = new FormData();
+        form.append('file', blob, 'avatar.webp');
+        const res = await fetch('/api/image?kind=avatar', { method: 'POST', body: form });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(result.error || 'Upload avatar gagal.');
+        }
+
+        if (result.url) {
+          showPreview(result.url, 'baru');
+          const navAvatar = document.querySelector<HTMLImageElement>('.dash-avatar');
+          if (navAvatar) navAvatar.src = result.url;
+        }
+
+        statusEl.className = 'avatar-status ok';
+        statusEl.textContent = `Avatar tersimpan (${Math.max(1, Math.round(blob.size / 1024))} KB).`;
+      } catch (err) {
+        statusEl.className = 'avatar-status err';
+        statusEl.textContent = err instanceof Error ? err.message : 'Upload avatar gagal.';
+      } finally {
+        fileInput.disabled = false;
+        fileInput.value = '';
+      }
+    });
+  </script>
+</Layout>

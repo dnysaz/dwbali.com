@@ -1,0 +1,301 @@
+---
+export const prerender = false;
+
+import { and, asc, count, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import JobCard from '../components/JobCard.astro';
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { areas as knownAreas, categories as knownCategories } from '../data/jobs';
+import { db } from '../db/client';
+import { infoDw } from '../db/schema';
+import { toJobCard } from '../lib/jobs';
+
+const PAGE_SIZE = 15;
+const params = Astro.url.searchParams;
+const q = (params.get('q') ?? '').trim().slice(0, 120);
+const area = (params.get('area') ?? '').trim().slice(0, 80);
+const category = (params.get('category') ?? '').trim().slice(0, 60);
+const sort = params.get('sort') ?? 'default';
+const onlyVerified = params.get('verified') === '1';
+const rawLimit = Number(params.get('limit') ?? PAGE_SIZE);
+const limit = Number.isFinite(rawLimit) ? Math.min(150, Math.max(PAGE_SIZE, Math.round(rawLimit))) : PAGE_SIZE;
+
+const conditions: SQL[] = [eq(infoDw.status, 'active')];
+if (q) {
+  const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+  conditions.push(
+    or(
+      ilike(infoDw.title, pattern),
+      ilike(infoDw.employerName, pattern),
+      ilike(infoDw.area, pattern),
+      ilike(infoDw.category, pattern)
+    )!
+  );
+}
+if (area) conditions.push(eq(infoDw.area, area));
+if (category) conditions.push(eq(infoDw.category, category));
+if (onlyVerified) conditions.push(eq(infoDw.status, 'active'));
+
+const whereClause = and(...conditions);
+const orderBy =
+  sort === 'rate-desc' ? desc(infoDw.rate)
+  : sort === 'rate-asc' ? asc(infoDw.rate)
+  : desc(infoDw.postedAt);
+
+const [rows, totalRows, areaRows, categoryRows] = await Promise.all([
+  db.select().from(infoDw).where(whereClause).orderBy(orderBy).limit(limit),
+  db.select({ value: count() }).from(infoDw).where(whereClause),
+  db.selectDistinct({ value: infoDw.area }).from(infoDw).where(eq(infoDw.status, 'active')),
+  db.selectDistinct({ value: infoDw.category }).from(infoDw).where(eq(infoDw.status, 'active')),
+]);
+
+const jobs = rows.map(toJobCard);
+const total = Number(totalRows[0]?.value ?? 0);
+const areaOptions = [...new Set([...knownAreas, ...areaRows.map((row) => row.value)])].sort((a, b) => a.localeCompare(b));
+const categoryOptions = [...new Set([...knownCategories, ...categoryRows.map((row) => row.value)])].sort((a, b) => a.localeCompare(b));
+const activeCount = [Boolean(q), Boolean(area), Boolean(category), onlyVerified, sort !== 'default'].filter(Boolean).length;
+
+function buildHref(overrides: Record<string, string | undefined> = {}): string {
+  const next = new URLSearchParams();
+  const values: Record<string, string> = { q, area, category, sort, verified: onlyVerified ? '1' : '', limit: '' };
+  for (const [key, value] of Object.entries({ ...values, ...overrides })) {
+    if (value && !(key === 'sort' && value === 'default')) next.set(key, value);
+  }
+  const query = next.toString();
+  return query ? `/semua-dw?${query}` : '/semua-dw';
+}
+
+const MAX_LIMIT = 150;
+const hasMore = total > jobs.length && limit < MAX_LIMIT;
+const remainingCount = Math.min(PAGE_SIZE, total - jobs.length, MAX_LIMIT - jobs.length);
+const loadMoreHref = buildHref({ limit: String(Math.min(MAX_LIMIT, limit + PAGE_SIZE)) });
+---
+
+<Layout
+  title="Semua Info DW Bali — Lowongan Daily Worker Terbaru | dwbali.com"
+  description="Daftar Info DW aktif di Bali: housekeeping, F&B, front office, kitchen, spa, event, dan transport. Filter per area wisata dan posisi. Gratis untuk pencari kerja."
+  url="/semua-dw"
+>
+  <div class="container jobs-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="jobs-hero page-hero">
+      <div class="jobs-hero-grid">
+        <div class="jobs-hero-content">
+        <span class="hero-badge"><span class="dot-live"></span> Info DW Hari Ini · Bali</span>
+        <h1>Cari <em>Daily Worker</em> di Bali</h1>
+        <p class="jobs-lead">
+          Pilih area dan posisi yang cocok, lalu buka detail lengkap untuk melihat jadwal, upah,
+          benefit, lokasi, dan kontak pemberi Info DW.
+        </p>
+        <form class="hero-search jobs-quick-search" id="jobs-quick-search" role="search">
+          <input
+            id="quick-search"
+            name="q"
+            type="search"
+            value={q}
+            placeholder="Cari posisi atau lokasi... mis. waiter Canggu"
+            aria-label="Cari posisi atau lokasi"
+          />
+          <button class="btn btn-primary" type="submit"><Icon name="search" size={16} /> Cari</button>
+        </form>
+        <div class="jobs-hero-points">
+          <span><Icon name="pin" size={15} /> Berbagai area di Bali</span>
+          <span><Icon name="check-circle" size={15} /> Info aktif & terverifikasi</span>
+          <span><Icon name="mail" size={15} /> Hubungi langsung pemberi info</span>
+        </div>
+        </div>
+        <div class="jobs-hero-media">
+          <img src="/images/hero2-image.png" alt="Daily Worker hospitality Bali" width="1000" height="1000" fetchpriority="high" />
+        </div>
+      </div>
+    </header>
+
+    <section class="jobs-content" aria-label="Daftar Info DW">
+      <div class="jobs-bar">
+        <div class="jobs-bar-left">
+          <button type="button" id="open-filter" class="btn btn-outline jobs-filter-btn" aria-haspopup="dialog" aria-controls="filter-modal">
+            <Icon name="filter" size={15} /> Filter
+            <span class="jobs-filter-badge" id="filter-badge" hidden={activeCount === 0}>{activeCount}</span>
+          </button>
+          <span class="jobs-count">Menampilkan <strong id="result-count">{jobs.length}</strong> dari <strong>{total}</strong> Info DW</span>
+        </div>
+        <div class="jobs-bar-right">
+          <span id="reset-wrap" style={activeCount > 0 ? '' : 'display:none;'}>
+            <a href="/semua-dw" id="reset-filter" class="btn btn-outline jobs-reset">
+              Reset filter
+            </a>
+          </span>
+          <div class="view-toggle" role="group" aria-label="Pilih tampilan daftar">
+            <button type="button" class="view-btn active" data-view="list" aria-pressed="true">
+              <Icon name="list" size={15} /> List
+            </button>
+            <button type="button" class="view-btn" data-view="grid" aria-pressed="false">
+              <Icon name="grid" size={15} /> Grid
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="job-grid" id="job-grid">
+        {jobs.map((job) => <JobCard job={job} />)}
+        <div class="empty-state" id="empty-state" style={jobs.length ? 'display:none;' : ''}>
+          <strong>Belum ada Info DW yang cocok</strong>
+          Coba ubah kata kunci atau reset filter.
+        </div>
+      </div>
+
+      <div class="load-more-wrap" id="load-more-wrap" style={hasMore ? '' : 'display:none;'}>
+        <a href={loadMoreHref} id="load-more" class="btn btn-outline">
+          Tampilkan {remainingCount} lainnya
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop filter-backdrop" id="filter-modal" hidden>
+    <div class="modal filter-modal" role="dialog" aria-modal="true" aria-labelledby="filter-title">
+      <div class="filter-modal-head">
+        <h3 id="filter-title">Filter Info DW</h3>
+        <button type="button" class="filter-close" id="close-filter" aria-label="Tutup filter">
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+      <div class="filter-modal-grid">
+        <div class="field filter-modal-full">
+          <label for="filter-query">Kata kunci</label>
+          <input id="filter-query" type="search" value={q} placeholder="Cari posisi atau nama usaha" />
+        </div>
+        <div class="field">
+          <label for="filter-area">Area</label>
+          <select id="filter-area">
+            <option value="">Semua area</option>
+            {areaOptions.map((option) => <option value={option} selected={area === option}>{option}</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-category">Posisi</label>
+          <select id="filter-category">
+            <option value="">Semua posisi</option>
+            {categoryOptions.map((option) => <option value={option} selected={category === option}>{option}</option>)}
+            {category && !categoryOptions.includes(category) && <option value={category} selected>{category}</option>}
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-sort">Urutkan</label>
+          <select id="filter-sort">
+            <option value="default" selected={sort === 'default'}>Terbaru</option>
+            <option value="rate-desc" selected={sort === 'rate-desc'}>Rate tertinggi</option>
+            <option value="rate-asc" selected={sort === 'rate-asc'}>Rate terendah</option>
+          </select>
+        </div>
+        <label class="check-filter filter-verified">
+          <input id="filter-verified" type="checkbox" checked={onlyVerified} />
+          Terverifikasi saja
+        </label>
+      </div>
+      <div class="filter-modal-actions">
+        <button type="button" class="btn btn-outline" id="reset-filter-modal">Reset</button>
+        <button type="button" class="btn btn-primary" id="apply-filter">Terapkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const grid = document.querySelector<HTMLElement>('#job-grid')!;
+    const viewBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-view]'));
+    const VIEW_KEY = 'dwbali_jobs_view';
+
+    function applyView(view: string, save = true) {
+      const isGrid = view === 'grid';
+      grid.classList.toggle('view-grid', isGrid);
+      viewBtns.forEach((btn) => {
+        const active = btn.dataset.view === view;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      if (save) {
+        try {
+          localStorage.setItem(VIEW_KEY, isGrid ? 'grid' : 'list');
+        } catch {
+          // localStorage bisa tidak tersedia.
+        }
+      }
+    }
+
+    viewBtns.forEach((btn) => {
+      btn.addEventListener('click', () => applyView(btn.dataset.view || 'list'));
+    });
+
+    let savedView = 'list';
+    try {
+      const stored = localStorage.getItem(VIEW_KEY);
+      savedView = stored === 'grid' || stored === 'cards' ? 'grid' : 'list';
+    } catch {
+      savedView = 'list';
+    }
+    applyView(savedView, false);
+
+    const queryInput = document.querySelector<HTMLInputElement>('#filter-query')!;
+    const quickInput = document.querySelector<HTMLInputElement>('#quick-search')!;
+    const quickForm = document.querySelector<HTMLFormElement>('#jobs-quick-search')!;
+    const areaSelect = document.querySelector<HTMLSelectElement>('#filter-area')!;
+    const categorySelect = document.querySelector<HTMLSelectElement>('#filter-category')!;
+    const sortSelect = document.querySelector<HTMLSelectElement>('#filter-sort')!;
+    const verifiedCheck = document.querySelector<HTMLInputElement>('#filter-verified')!;
+    const filterModal = document.querySelector<HTMLElement>('#filter-modal')!;
+    const openFilterBtn = document.querySelector<HTMLButtonElement>('#open-filter')!;
+    const closeFilterBtn = document.querySelector<HTMLButtonElement>('#close-filter')!;
+    const applyFilterBtn = document.querySelector<HTMLButtonElement>('#apply-filter')!;
+    const resetModalBtn = document.querySelector<HTMLButtonElement>('#reset-filter-modal')!;
+
+    function navigateWithFilters() {
+      const next = new URLSearchParams(window.location.search);
+      next.delete('limit');
+      const setOrDelete = (key: string, value: string) => {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      };
+      setOrDelete('q', queryInput.value.trim());
+      setOrDelete('area', areaSelect.value);
+      setOrDelete('category', categorySelect.value);
+      setOrDelete('sort', sortSelect.value === 'default' ? '' : sortSelect.value);
+      setOrDelete('verified', verifiedCheck.checked ? '1' : '');
+      const query = next.toString();
+      window.location.href = query ? `/semua-dw?${query}` : '/semua-dw';
+    }
+
+    function openFilterModal() {
+      filterModal.hidden = false;
+      document.body.style.overflow = 'hidden';
+      window.setTimeout(() => queryInput.focus(), 30);
+    }
+
+    function closeFilterModal() {
+      filterModal.hidden = true;
+      document.body.style.overflow = '';
+    }
+
+    openFilterBtn.addEventListener('click', openFilterModal);
+    closeFilterBtn.addEventListener('click', closeFilterModal);
+    applyFilterBtn.addEventListener('click', navigateWithFilters);
+    resetModalBtn.addEventListener('click', () => {
+      window.location.href = '/semua-dw';
+    });
+    filterModal.addEventListener('click', (event) => {
+      if (event.target === filterModal) closeFilterModal();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !filterModal.hidden) closeFilterModal();
+    });
+
+    quickForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      queryInput.value = quickInput.value.trim();
+      navigateWithFilters();
+    });
+    queryInput.addEventListener('input', () => {
+      quickInput.value = queryInput.value;
+    });
+  </script>
+</Layout>

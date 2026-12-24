@@ -1,0 +1,39 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  email: string;
+  mailSubject: string;
+  whatsapp?: string;
+  waText?: string;
+  loginGate?: boolean;
+}
+
+const { email, mailSubject, whatsapp = '', waText = '', loginGate = false } = Astro.props;
+---
+
+<div class="floating-contact" aria-label="Kontak pemberi Info DW">
+  {
+    email && (
+      <button type="button" class="fc-btn fc-email" data-open-contact="email">
+        <Icon name="mail" size={18} />
+        <span>Email</span>
+      </button>
+    )
+  }
+  {
+    loginGate ? (
+      <button type="button" class="fc-btn fc-wa" data-show-login-modal>
+        <Icon name="chat" size={18} />
+        <span>WhatsApp</span>
+      </button>
+    ) : (
+      whatsapp && (
+        <button type="button" class="fc-btn fc-wa" data-open-contact="wa">
+          <Icon name="chat" size={18} />
+          <span>WhatsApp</span>
+        </button>
+      )
+    )
+  }
+</div>

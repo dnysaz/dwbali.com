@@ -1,0 +1,125 @@
+---
+interface Props {
+  email: string;
+  mailSubject: string;
+  whatsapp?: string;
+  waText?: string;
+  employer?: string;
+}
+
+const { email, mailSubject, whatsapp = '', waText = '', employer = '' } = Astro.props;
+
+const mailHref = `mailto:${email}?subject=${mailSubject}`;
+const waHref = whatsapp ? `https://wa.me/${whatsapp}?text=${waText}` : '';
+---
+
+<div
+  class="modal-backdrop contact-backdrop"
+  id="contact-modal"
+  style="display:none;"
+  data-email={email}
+  data-email-href={mailHref}
+  data-wa={whatsapp}
+  data-wa-href={waHref}
+  data-employer={employer}
+>
+  <div class="modal contact-modal" role="dialog" aria-modal="true" aria-labelledby="contact-modal-title">
+    <h3 id="contact-modal-title">Kontak</h3>
+    <p id="contact-modal-sub">Kontak pemberi Info DW.</p>
+    <div class="contact-modal-value">
+      <span id="contact-modal-value"></span>
+      <button type="button" class="btn btn-outline contact-modal-copy" id="contact-modal-copy">Copy</button>
+    </div>
+    <div class="form-actions">
+      <a class="btn btn-primary" id="contact-modal-send" href="#" target="_blank" rel="noopener noreferrer">Kirim Pesan</a>
+      <button type="button" class="btn btn-outline" data-close-contact>Batal</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const modal = document.querySelector<HTMLElement>('#contact-modal');
+  if (modal) {
+    const titleEl = document.querySelector<HTMLElement>('#contact-modal-title')!;
+    const subEl = document.querySelector<HTMLElement>('#contact-modal-sub')!;
+    const valueEl = document.querySelector<HTMLElement>('#contact-modal-value')!;
+    const copyBtn = document.querySelector<HTMLButtonElement>('#contact-modal-copy')!;
+    const sendBtn = document.querySelector<HTMLAnchorElement>('#contact-modal-send')!;
+    const email = modal.dataset.email || '';
+    const emailHref = modal.dataset.emailHref || '';
+    const wa = modal.dataset.wa || '';
+    const waHref = modal.dataset.waHref || '';
+    const employer = modal.dataset.employer || '';
+    let currentValue = '';
+    let copyTimer: number | undefined;
+
+    const openModal = (kind: string) => {
+      copyBtn.textContent = 'Copy';
+      if (kind === 'email') {
+        titleEl.textContent = 'Email';
+        subEl.textContent = employer ? `Email pemberi Info DW · ${employer}` : 'Email pemberi Info DW.';
+        currentValue = email;
+        valueEl.textContent = email || '-';
+        sendBtn.href = emailHref || '#';
+        sendBtn.textContent = 'Kirim Email';
+        sendBtn.removeAttribute('target');
+      } else {
+        titleEl.textContent = 'Nomor WhatsApp';
+        subEl.textContent = employer ? `Nomor pemberi Info DW · ${employer}` : 'Nomor pemberi Info DW.';
+        currentValue = wa;
+        valueEl.textContent = wa || '-';
+        sendBtn.href = waHref || '#';
+        sendBtn.textContent = 'Kirim Pesan';
+        sendBtn.setAttribute('target', '_blank');
+      }
+      modal.style.display = 'flex';
+    };
+
+    const closeModal = () => {
+      modal.style.display = 'none';
+    };
+
+    document.querySelectorAll<HTMLElement>('[data-open-contact]').forEach((btn) => {
+      btn.addEventListener('click', (event) => {
+        event.preventDefault();
+        openModal(btn.dataset.openContact || 'wa');
+      });
+    });
+
+    document.querySelectorAll<HTMLElement>('[data-close-contact]').forEach((btn) => {
+      btn.addEventListener('click', closeModal);
+    });
+
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && modal.style.display === 'flex') closeModal();
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      if (!currentValue) return;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(currentValue);
+        copied = true;
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = currentValue;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        copied = document.execCommand('copy');
+        area.remove();
+      }
+      copyBtn.textContent = copied ? 'Tersalin' : 'Gagal copy';
+      window.clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
+        copyBtn.textContent = 'Copy';
+      }, 1600);
+    });
+  }
+</script>

@@ -1,0 +1,137 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { siteContact } from '../lib/contact';
+---
+
+<Layout title="Tips Keamanan — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Tips Keamanan</span>
+      <h1>Bekerja dengan aman sebagai Daily Worker</h1>
+      <p class="info-lead">
+        Sebagian besar pemberi Info DW di dwbali.com adalah usaha yang serius. Tetap waspada
+        dan ikuti panduan ini sebelum berangkat ke lokasi kerja.
+      </p>
+      <div class="info-meta">
+        <span>Gratis untuk pencari kerja</span>
+        <span>Tidak pernah minta biaya</span>
+      </div>
+    </header>
+
+    <div class="info-note">
+      <Icon name="shield" size={16} />
+      <span><strong>Aturan utama:</strong> dwbali.com tidak pernah meminta biaya pendaftaran,
+      deposit, atau pembayaran atas nama Info DW. Jika ada yang meminta uang, itu tanda bahaya.</span>
+    </div>
+
+    <div class="info-cards">
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="alert" size={18} /></span>
+        <h3>Tanda bahaya</h3>
+        <p>Diminta transfer uang, deposit, atau biaya seragam sebelum bekerja. Kontak tidak jelas dan data usaha tidak bisa dicek.</p>
+      </div>
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="check-circle" size={18} /></span>
+        <h3>Sebelum berangkat</h3>
+        <p>Konfirmasi posisi, jam kerja, rate, dan alamat. Cek lokasi di peta. Kabari keluarga atau teman tujuan Anda.</p>
+      </div>
+      <div class="info-card">
+        <span class="info-card-icon"><Icon name="chat" size={18} /></span>
+        <h3>Saat di lokasi</h3>
+        <p>Simpan bukti komunikasi. Jangan serahkan dokumen asli tanpa keperluan. Minta kejelasan pembayaran sebelum mulai.</p>
+      </div>
+    </div>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Tips Keamanan">
+        <h2>Isi halaman</h2>
+        <a href="#tanda-bahaya">Tanda bahaya</a>
+        <a href="#langkah-aman">Langkah aman</a>
+        <a href="#data-pribadi">Menjaga data pribadi</a>
+        <a href="#lapor">Cara melapor</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="tanda-bahaya">
+          <h2>Tanda bahaya yang perlu diwaspadai</h2>
+          <ul>
+            <li>Diminta membayar biaya pendaftaran, deposit, pelatihan, atau seragam.</li>
+            <li>Diminta transfer ke rekening pribadi tanpa identitas usaha yang jelas.</li>
+            <li>Rate dijanjikan sangat tinggi tanpa penjelasan tugas yang jelas.</li>
+            <li>Diminta membagikan OTP, PIN, atau kata sandi akun.</li>
+            <li>Lokasi kerja tidak jelas atau menolak memberi alamat lengkap.</li>
+            <li>Diminta datang ke tempat terpencil tanpa informasi usaha yang bisa dicek.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="langkah-aman">
+          <h2>Langkah aman sebelum dan saat bekerja</h2>
+          <div class="info-steps">
+            <div class="info-step">
+              <span class="info-step-num">1</span>
+              <div>
+                <h3>Baca detail Info DW lengkap</h3>
+                <p>Pastikan posisi, tanggal, jam, rate, dan lokasi masuk akal. Tanyakan hal yang belum jelas.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">2</span>
+              <div>
+                <h3>Konfirmasi ke pemberi Info DW</h3>
+                <p>Tanyakan ulang jadwal, tugas, cara pembayaran, dan siapa yang akan menemui Anda di lokasi.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">3</span>
+              <div>
+                <h3>Kabari orang terdekat</h3>
+                <p>Bagikan nama usaha, alamat, dan jam kerja Anda ke keluarga atau teman sebelum berangkat.</p>
+              </div>
+            </div>
+            <div class="info-step">
+              <span class="info-step-num">4</span>
+              <div>
+                <h3>Simpan bukti</h3>
+                <p>Simpan percakapan, nama kontak, dan kesepakatan rate. Ini membantu jika terjadi masalah.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="info-section" id="data-pribadi">
+          <h2>Menjaga data pribadi</h2>
+          <p>
+            Jangan berikan KTP asli atau dokumen penting tanpa alasan jelas. Cukup tunjukkan jika
+            diperlukan dan catat siapa yang meminta. Jangan pernah membagikan kode OTP atau
+            kata sandi akun Google Anda.
+          </p>
+          <p>
+            Login WhatsApp di dwbali.com memakai akun Google. Kami tidak menyimpan kata sandi
+            Anda. Baca <a href="/privasi">Kebijakan Privasi</a> untuk detail data yang dikelola.
+          </p>
+        </section>
+
+        <section class="info-section" id="lapor">
+          <h2>Cara melapor</h2>
+          <p>
+            Jika menemukan Info DW yang mencurigakan atau diminta membayar biaya, segera laporkan.
+            Sertakan tautan atau ID Info DW, nama pemberi info, dan tangkapan layar percakapan.
+          </p>
+          <ul>
+            <li>Email: <a href={`mailto:${siteContact.email}?subject=Laporan%20Info%20DW`}>{siteContact.email}</a></li>
+            <li>WhatsApp: <a href={`https://wa.me/${siteContact.whatsappNumber}`} target="_blank" rel="noopener noreferrer">+{siteContact.whatsappNumber}</a></li>
+            <li>Halaman <a href="/kontak">Kontak</a> untuk saluran lain.</li>
+          </ul>
+        </section>
+
+        <div class="info-cta">
+          <a href="/kontak" class="btn btn-primary">Laporkan Masalah</a>
+          <a href="/semua-dw" class="btn btn-outline">Lihat Semua Info DW</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

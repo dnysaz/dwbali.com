@@ -1,0 +1,33 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  active: 'dashboard' | 'create' | 'profile';
+  user: { name: string; email: string; picture: string | null };
+}
+
+const { active, user } = Astro.props;
+---
+
+<div class="dash-head">
+  <div class="dash-head-top">
+    <div class="dash-user">
+      {user.picture ? (
+        <img class="dash-avatar" src={user.picture} alt={user.name} width="48" height="48" />
+      ) : (
+        <div class="dash-avatar avatar-fallback">{user.name.charAt(0).toUpperCase()}</div>
+      )}
+      <div class="dash-user-text">
+        <strong>{user.name}</strong>
+        <span>{user.email}</span>
+      </div>
+    </div>
+    <a href="/api/auth/logout" class="dash-logout-link"><Icon name="logout" size={15} /> Keluar</a>
+  </div>
+
+  <nav class="dash-tabs" aria-label="Menu dashboard">
+    <a href="/dashboard" class={active === 'dashboard' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'dashboard' ? 'page' : undefined}>Dasbor</a>
+    <a href="/dashboard/create" class={active === 'create' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'create' ? 'page' : undefined}>Buat</a>
+    <a href="/dashboard/profile" class={active === 'profile' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'profile' ? 'page' : undefined}>Profil</a>
+  </nav>
+</div>

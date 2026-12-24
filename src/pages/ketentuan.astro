@@ -1,0 +1,99 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { siteContact } from '../lib/contact';
+---
+
+<Layout title="Ketentuan Penggunaan — dwbali.com">
+  <div class="container info-page">
+    <div class="breadcrumb"><a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a></div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Legal</span>
+      <h1>Ketentuan Penggunaan</h1>
+      <p class="info-lead">
+        Dengan mengakses dwbali.com, Anda menyetujui ketentuan berikut. Jika tidak setuju,
+        mohon tidak menggunakan layanan ini.
+      </p>
+      <div class="info-meta">
+        <span>Terakhir diperbarui: Desember 2026</span>
+        <span>Berlaku untuk dwbali.com</span>
+      </div>
+    </header>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Daftar isi Ketentuan Penggunaan">
+        <h2>Isi halaman</h2>
+        <a href="#layanan">Penggunaan layanan</a>
+        <a href="#pencari-kerja">Untuk pencari kerja</a>
+        <a href="#pemberi-info">Untuk pemberi Info DW</a>
+        <a href="#penafian">Penafian</a>
+        <a href="#perubahan">Perubahan ketentuan</a>
+      </nav>
+
+      <div class="info-body">
+        <section class="info-section" id="layanan">
+          <h2>1. Penggunaan layanan</h2>
+          <p>
+            dwbali.com menyediakan informasi Daily Worker (DW) hospitality di Bali. Kami berperan
+            sebagai media informasi dan kurasi, bukan pihak dalam perjanjian kerja antara pencari
+            kerja dan pemberi Info DW.
+          </p>
+          <p>
+            Anda wajib menggunakan layanan secara wajar, tidak mengirim data palsu, dan tidak
+            menyalahgunakan kontak yang tersedia di situs.
+          </p>
+        </section>
+
+        <section class="info-section" id="pencari-kerja">
+          <h2>2. Untuk pencari kerja</h2>
+          <ul>
+            <li>Layanan ini <strong>gratis</strong>. Jangan pernah membayar biaya apa pun untuk mengakses Info DW.</li>
+            <li>Pastikan Info DW yang Anda lamar valid dengan menghubungi pemberi Info DW secara langsung.</li>
+            <li>Periksa alamat, jadwal, dan rate sebelum berangkat ke lokasi kerja.</li>
+            <li>Laporkan lowongan yang mencurigakan atau meminta uang melalui halaman <a href="/kontak">Kontak</a>.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="pemberi-info">
+          <h2>3. Untuk pemberi Info DW</h2>
+          <ul>
+            <li>Data yang dipasang harus benar, lengkap, dan tidak menyesatkan (posisi, jadwal, rate, lokasi).</li>
+            <li>Dilarang memuat info diskriminatif, ilegal, atau yang meminta deposit/pungli dari pekerja.</li>
+            <li>Label <em>Terverifikasi</em> diberikan setelah pemeriksaan kontak dan identitas usaha oleh admin.</li>
+            <li>Pemberi Info DW bertanggung jawab atas isi informasi dan komunikasi dengan pelamar.</li>
+            <li>Kami berhak menolak atau menghapus Info DW yang melanggar ketentuan.</li>
+          </ul>
+        </section>
+
+        <section class="info-section" id="penafian">
+          <h2>4. Penafian</h2>
+          <p>
+            Kami berupaya mengkurasi informasi seakurat mungkin, namun tidak menjamin bahwa setiap
+            Info DW masih tersedia pada saat Anda menghubungi pemberi info. Rate, jadwal, dan syarat
+            dapat berubah sesuai kesepakatan kedua belah pihak. Peta lokasi adalah perkiraan area.
+          </p>
+          <p>
+            dwbali.com tidak bertanggung jawab atas kerugian yang timbul dari perjanjian kerja,
+            pembayaran, atau komunikasi di luar layanan. Gunakan <a href="/tips-keamanan">Tips Keamanan</a>
+            sebagai panduan.
+          </p>
+        </section>
+
+        <section class="info-section" id="perubahan">
+          <h2>5. Perubahan ketentuan</h2>
+          <p>
+            Ketentuan ini dapat diperbarui sewaktu-waktu. Pembaruan akan diumumkan di halaman ini.
+            Pertanyaan? Hubungi <a href={`mailto:${siteContact.email}`}>{siteContact.email}</a> atau buka
+            halaman <a href="/kontak">Kontak</a>.
+          </p>
+        </section>
+
+        <div class="info-cta">
+          <a href="/privasi" class="btn btn-outline">Baca Kebijakan Privasi</a>
+          <a href="/kontak" class="btn btn-primary">Hubungi Kami</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

@@ -1,0 +1,391 @@
+---
+export const prerender = false;
+
+import { and, eq } from 'drizzle-orm';
+import ContactModal from '../../components/ContactModal.astro';
+import FloatingContact from '../../components/FloatingContact.astro';
+import GoogleIcon from '../../components/GoogleIcon.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { infoDw, users } from '../../db/schema';
+import { slugify } from '../../data/jobs';
+import { formatLongDate, formatWorkDate, jobImageSrc } from '../../lib/jobs';
+import { verifySessionToken } from '../../lib/auth';
+
+const { slug } = Astro.params;
+const [row] = slug
+  ? await db
+      .select()
+      .from(infoDw)
+      .where(and(eq(infoDw.slug, slug), eq(infoDw.status, 'active')))
+      .limit(1)
+  : [];
+
+if (!row) {
+  return Astro.redirect('/semua-dw');
+}
+
+const sessionCookie = Astro.cookies.get('dwbali_session')?.value;
+let session = sessionCookie ? await verifySessionToken(sessionCookie) : null;
+// Akun yang ditangguhkan tidak boleh dianggap login di halaman publik.
+if (session?.email) {
+  const [account] = await db
+    .select({ status: users.status })
+    .from(users)
+    .where(eq(users.email, session.email))
+    .limit(1);
+  if (account?.status === 'suspended') session = null;
+}
+
+const job = {
+  title: row.title,
+  category: row.category,
+  area: row.area,
+  employer: row.employerName,
+  employerType: row.employerType,
+  date: formatWorkDate(row.workDate),
+  posted: formatLongDate(row.postedAt),
+  shift: row.shift,
+  quota: row.quota,
+  rate: `Rp${Number(row.rate).toLocaleString('id-ID')} / hari`,
+  description: row.description,
+  requirements: row.requirements ?? [],
+  benefits: row.benefits ?? [],
+  whatsapp: row.whatsapp ?? '',
+  slug: row.slug,
+  code: row.code,
+  imageSrc: jobImageSrc(row),
+};
+
+const email = row.email || '';
+const areaHref = `/location/${slugify(job.area)}`;
+const mapsQuery = encodeURIComponent(`${job.area}, Bali`);
+const mapsEmbed = `https://www.google.com/maps?q=${mapsQuery}&output=embed`;
+const mapsLink = row.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+const mailSubject = encodeURIComponent(`Info DW: ${job.title} (${job.area})`);
+const waText = encodeURIComponent(
+  `Halo ${job.employer}, saya tertarik dengan Info DW "${job.title}" (${job.date}) di dwbali.com. Apakah masih tersedia? Terima kasih.`
+);
+
+const loginHref = `/api/auth/google?next=${encodeURIComponent(Astro.url.pathname)}`;
+
+const rawDesc = (row.description || '').replace(/\s+/g, ' ').trim();
+const metaDescription =
+  rawDesc.length > 158 ? `${rawDesc.slice(0, 155).replace(/\s+\S*$/, '')}…` : rawDesc || `${job.title} di ${job.area}, Bali. Rate ${job.rate}.`;
+const metaTitle = `${job.title} · ${job.employer} — dwbali.com`;
+const siteOrigin = (import.meta.env.PUBLIC_SITE_URL || 'https://dwbali.com').replace(/\/+$/, '');
+const jobJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'JobPosting',
+    title: row.title,
+    description: row.description,
+    datePosted: row.postedAt.toISOString(),
+    employmentType: 'CONTRACTOR',
+    hiringOrganization: { '@type': 'Organization', name: row.employerName },
+    jobLocation: {
+      '@type': 'Place',
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: row.area,
+        addressRegion: 'Bali',
+        addressCountry: 'ID',
+      },
+    },
+    baseSalary: {
+      '@type': 'MonetaryAmount',
+      currency: 'IDR',
+      value: { '@type': 'QuantitativeValue', value: row.rate, unitText: 'DAY' },
+    },
+    url: `${siteOrigin}/info-dw/${row.slug}`,
+    identifier: { '@type': 'PropertyValue', name: 'ID Info DW', value: row.code },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${siteOrigin}/` },
+      { '@type': 'ListItem', position: 2, name: 'Semua Info DW', item: `${siteOrigin}/semua-dw` },
+      { '@type': 'ListItem', position: 3, name: job.area, item: `${siteOrigin}${areaHref}` },
+      { '@type': 'ListItem', position: 4, name: job.title, item: `${siteOrigin}/info-dw/${row.slug}` },
+    ],
+  },
+];
+---
+
+<Layout
+  title={metaTitle}
+  description={metaDescription}
+  image={job.imageSrc}
+  imageAlt={`${job.title} — ${job.employer} di ${job.area}`}
+  type="article"
+  url={`/info-dw/${row.slug}`}
+  publishedTime={row.postedAt.toISOString()}
+  jsonLd={jobJsonLd}
+>
+  <div class="container job-page">
+    <div class="breadcrumb"><a href="/semua-dw" class="crumb-back" id="crumb-back" data-fallback="/semua-dw"><Icon name="chevrons-left" size={16} /> Kembali</a> / <a href={areaHref} class="crumb-area">{job.area}</a> / <span class="crumb-current">{job.title}</span></div>
+
+    <header class="job-hero">
+      <div class="job-hero-body">
+        <div class="badges">
+          <span class="badge">{job.category}</span>
+          <span class="badge badge-verified"><Icon name="check-circle" size={13} /> Aktif</span>
+          <span class="badge">Diposting {job.posted}</span>
+        </div>
+        <h1 class="job-title">{job.title}</h1>
+        <p class="job-employer">{job.employer} · {job.employerType}</p>
+        <div class="quick-meta">
+          <span><Icon name="pin" size={15} /> <a class="job-location" href={areaHref}>{job.area}</a></span>
+          <span><Icon name="calendar" size={15} /> {job.date}</span>
+          <span><Icon name="clock" size={15} /> {job.shift}</span>
+          <span><Icon name="users" size={15} /> {job.quota} orang</span>
+        </div>
+        <div class="job-rate">{job.rate}</div>
+      </div>
+      <div class="job-hero-media">
+        <img class="job-cover" src={job.imageSrc} alt={`Foto ${job.category}`} width="420" height="280" />
+      </div>
+    </header>
+
+    <div class="job-layout">
+      <main class="job-main">
+        <section class="job-section">
+          <h2>Deskripsi pekerjaan</h2>
+          <p>{job.description}</p>
+        </section>
+
+        <section class="job-section">
+          <h2>Persyaratan</h2>
+          {
+            job.requirements.length > 0 ? (
+              <ul class="list-clean">
+                {job.requirements.map((req) => <li>{req}</li>)}
+              </ul>
+            ) : (
+              <p>Tidak ada persyaratan khusus.</p>
+            )
+          }
+        </section>
+
+        <section class="job-section">
+          <h2>Benefit</h2>
+          <div class="chips">
+            {job.benefits.length > 0
+              ? job.benefits.map((benefit) => <span class="chip">{benefit}</span>)
+              : <span class="chip">-</span>}
+          </div>
+        </section>
+
+        <div class="safety-note">
+          <Icon name="alert" size={16} />
+          <span><strong>Tips aman:</strong> dwbali.com tidak pernah meminta biaya pendaftaran atau
+          deposit. <button type="button" class="report-link" id="open-report-modal">Laporkan Info DW ini</button> jika ada pihak yang meminta uang atau info ini tidak sesuai.</span>
+        </div>
+      </main>
+
+      <aside class="job-aside">
+        <section class="aside-block aside-contact" id="kontak">
+          <span class="eyebrow">Kontak Pemberi Info DW</span>
+          <h2>Hubungi {job.employer}</h2>
+          <p>Klik tombol di bawah untuk melihat kontak. Nomor WhatsApp hanya bisa dilihat setelah login dengan Google.</p>
+          <div class="contact-actions">
+            <button class="btn btn-primary" data-open-contact="email" type="button">
+              <Icon name="mail" size={16} /> Email
+            </button>
+            {
+              session ? (
+                <button class="btn btn-primary" data-open-contact="wa" type="button">
+                  <Icon name="chat" size={16} /> WhatsApp
+                </button>
+              ) : (
+                <button class="btn btn-primary" data-show-login-modal type="button">
+                  <Icon name="chat" size={16} /> Login untuk lihat WhatsApp
+                </button>
+              )
+            }
+          </div>
+        </section>
+
+        <section class="aside-block">
+          <span class="eyebrow">Info Kerja</span>
+          <div class="detail-facts">
+            <div><span class="fact-label"><Icon name="pin" size={14} /> Area</span><strong><a class="job-location" href={areaHref}>{job.area}</a></strong></div>
+            <div><span class="fact-label"><Icon name="calendar" size={14} /> Tanggal</span><strong>{job.date}</strong></div>
+            <div><span class="fact-label"><Icon name="clock" size={14} /> Jam kerja</span><strong>{job.shift}</strong></div>
+            <div><span class="fact-label"><Icon name="users" size={14} /> Kebutuhan</span><strong>{job.quota} orang</strong></div>
+            <div><span class="fact-label"><Icon name="tag" size={14} /> ID Info DW</span><strong class="detail-id">{job.code}</strong></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="job-maps" id="lokasi">
+      <div class="job-maps-head">
+        <span class="eyebrow">Lokasi</span>
+        <h2>Lokasi Kerja · {job.area}, Bali</h2>
+        {row.address && <p><strong>Alamat:</strong> {row.address}</p>}
+        <p>Peta perkiraan area kerja. Konfirmasi titik pasti langsung ke pemberi Info DW.</p>
+      </div>
+      <iframe
+        class="job-maps-frame"
+        src={mapsEmbed}
+        title={`Peta ${job.area}, Bali`}
+        loading="lazy"
+        referrerpolicy="no-referrer-when-downgrade"
+        allowfullscreen
+      ></iframe>
+      <a class="btn btn-outline" href={mapsLink} target="_blank" rel="noopener noreferrer">
+        Buka di Google Maps <Icon name="arrow" size={15} />
+      </a>
+    </section>
+  </div>
+
+  <FloatingContact
+    email={email}
+    mailSubject={mailSubject}
+    whatsapp={job.whatsapp}
+    waText={waText}
+    loginGate={!session}
+  />
+
+  <ContactModal
+    email={email}
+    mailSubject={mailSubject}
+    whatsapp={job.whatsapp}
+    waText={waText}
+    employer={job.employer}
+  />
+
+  <div class="modal-backdrop" id="report-modal" style="display:none;">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+      <h3 id="report-modal-title">Laporkan Info DW</h3>
+      <p>Laporan Anda akan ditinjau tim dwbali.com. Jangan sertakan kata sandi atau data sensitif.</p>
+      {session?.email ? (
+        <p class="profile-hint" style="margin-top:0;">Laporan akan tercatat atas nama akun <strong>{session.name || session.email}</strong>.</p>
+      ) : (
+        <p class="profile-hint" style="margin-top:0;">Anda belum login. Cantumkan kontak agar tim kami dapat menindaklanjuti laporan.</p>
+      )}
+      <form id="report-form">
+        <input type="hidden" name="infoDwId" value={row.id} />
+        <div class="field">
+          <label for="report-reason">Alasan laporan *</label>
+          <textarea id="report-reason" name="reason" rows="4" minlength="10" maxlength="1000" placeholder="Contoh: diminta deposit / kontak tidak aktif / info tidak sesuai" required></textarea>
+        </div>
+        <div class="field" style="margin-top:12px;">
+          <label for="report-contact">Kontak Anda (opsional{session?.email ? ', sudah terisi dari akun' : ''})</label>
+          <input id="report-contact" name="contact" type="text" maxlength="160" value={session?.email ?? ''} placeholder="Email atau WhatsApp untuk ditindaklanjuti" />
+        </div>
+        <p class="avatar-status" id="report-status" role="status"></p>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Kirim Laporan</button>
+          <button class="btn btn-outline" id="report-modal-close" type="button">Batal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="login-modal" style="display:none;">
+      <div class="modal">
+        <h3>Login diperlukan</h3>
+        <p>Nomor WhatsApp hanya bisa dilihat setelah login dengan Google. Lanjutkan ke login?</p>
+        <div class="form-actions">
+          <a class="btn btn-google" href={loginHref}><GoogleIcon size={18} /> Login dengan Google</a>
+          <button class="btn btn-outline" id="login-modal-close" type="button">Batal</button>
+        </div>
+        <details class="login-faq">
+          <summary>Kenapa saya harus login?</summary>
+          <p>
+            Untuk tetap menjaga keamanan data pengguna, menghindari spam dan penyalahgunaan
+            kontak, serta memastikan hanya pencari kerja yang serius yang dapat menghubungi
+            pemberi kerja. Kami hanya memakai akun Google, jadi kami tidak menyimpan kata sandi.
+          </p>
+        </details>
+      </div>
+    </div>
+
+<script>
+    const backLink = document.querySelector<HTMLAnchorElement>('#crumb-back');
+    if (backLink) {
+      const referrer = document.referrer ? new URL(document.referrer) : null;
+      const fromSameSite = referrer && referrer.origin === window.location.origin;
+      if (fromSameSite && referrer.pathname !== window.location.pathname) {
+        backLink.href = referrer.pathname + referrer.search;
+      }
+      backLink.addEventListener('click', (event) => {
+        if (window.history.length > 1) {
+          event.preventDefault();
+          window.history.back();
+        }
+      });
+    }
+
+    const modal = document.querySelector<HTMLElement>('#login-modal')!;
+    document.querySelectorAll('[data-show-login-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modal.style.display = 'flex';
+      });
+    });
+    document.querySelector('#login-modal-close')?.addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+
+    const reportModal = document.querySelector<HTMLElement>('#report-modal')!;
+    const reportForm = document.querySelector<HTMLFormElement>('#report-form')!;
+    const reportStatus = document.querySelector<HTMLElement>('#report-status')!;
+    const reportCloseBtn = document.querySelector<HTMLButtonElement>('#report-modal-close');
+    const closeReportModal = () => {
+      reportModal.style.display = 'none';
+    };
+    document.querySelector('#open-report-modal')?.addEventListener('click', () => {
+      reportStatus.className = 'avatar-status';
+      reportStatus.textContent = '';
+      if (reportCloseBtn) reportCloseBtn.textContent = 'Batal';
+      reportModal.style.display = 'flex';
+    });
+    document.querySelector('#report-modal-close')?.addEventListener('click', closeReportModal);
+    reportModal.addEventListener('click', (event) => {
+      if (event.target === reportModal) closeReportModal();
+    });
+    reportForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!reportForm.reportValidity()) return;
+      const submitBtn = reportForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      submitBtn.disabled = true;
+      reportStatus.className = 'avatar-status';
+      reportStatus.textContent = 'Mengirim laporan...';
+      try {
+        const res = await fetch('/api/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            infoDwId: Number((reportForm.elements.namedItem('infoDwId') as HTMLInputElement).value),
+            reason: (reportForm.elements.namedItem('reason') as HTMLTextAreaElement).value.trim(),
+            contact: (reportForm.elements.namedItem('contact') as HTMLInputElement).value.trim(),
+          }),
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'Gagal mengirim laporan.');
+        reportStatus.className = 'avatar-status ok';
+        reportStatus.textContent = 'Terima kasih, laporan Anda sudah kami terima.';
+        if (reportCloseBtn) reportCloseBtn.textContent = 'Tutup';
+        reportForm.reset();
+      } catch (err) {
+        reportStatus.className = 'avatar-status err';
+        reportStatus.textContent = err instanceof Error ? err.message : 'Gagal mengirim laporan.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    // Setelah login dari halaman ini: gulir ke bagian kontak agar tombol WhatsApp terlihat.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('login') === '1') {
+      document.querySelector('#kontak')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      params.delete('login');
+      const query = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}#kontak`);
+    }
+  </script>
+</Layout>
