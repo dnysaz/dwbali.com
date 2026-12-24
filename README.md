@@ -16,7 +16,7 @@ Portal informasi kerja harian (Daily Worker) hospitality di Bali. Pencari kerja 
 
 ## Teknologi
 
-- [Astro 7](https://astro.build) dengan adapter Cloudflare (`output: server`)
+- [Astro 7](https://astro.build) dengan adapter Node (`@astrojs/node`, mode standalone, `output: server`)
 - [Neon Postgres](https://neon.com) + Drizzle ORM (`@neondatabase/serverless`)
 - Google OAuth 2.0 + `jose` (JWT)
 - Neon Object Storage (S3-compatible, tanda tangan SigV4 manual)
@@ -96,13 +96,18 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 │   └── styles/             # global.css
 ├── .env.example
 ├── astro.config.mjs
-├── cloudflare.config.ts
 └── package.json
 ```
 
 ## Deploy
 
-Build dengan `npm run build` (adapter Cloudflare). Pastikan seluruh variabel lingkungan diatur di lingkungan produksi dan `PUBLIC_SITE_URL` mengarah ke domain produksi.
+Build dengan `npm run build`, lalu jalankan server Node standalone:
+
+```sh
+node ./dist/server/entry.mjs
+```
+
+Pastikan seluruh variabel lingkungan diatur sebelum build (variabel non-`PUBLIC_` dibaca saat build) dan `PUBLIC_SITE_URL` mengarah ke domain produksi.
 
 ## Lisensi
 

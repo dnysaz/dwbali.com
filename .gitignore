@@ -19,6 +19,10 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+.dev.vars*
+
+# cloudflare worker config
+wrangler.toml
 
 # macOS-specific files
 .DS_Store
