@@ -1,0 +1,110 @@
+---
+import ServicePost from '../../components/ServicePost.astro';
+
+const sections = [
+  {
+    id: 'masalah',
+    heading: 'Cover letter sudah ditulis, tapi terasa masih ada yang salah?',
+    html: `
+      <p>
+        Menulis cover letter sering dianggap gampang: ikuti contoh di internet, ganti nama,
+        lalu kirim. Kenapa masih terasa salah? Sering kali karena isinya terlalu umum, tidak
+        nyambung dengan posisi yang dilamar, atau nadanya tidak pas. Ada juga yang sudah
+        merasa benar, tetapi tetap ragu dan tidak percaya diri saat mengirimnya.
+      </p>
+      <p>
+        Padahal cover letter adalah kesempatan pertama untuk menunjukkan bahwa kamu benar-benar
+        memahami posisi dan usaha yang kamu lamar. Terutama di hospitality, kesan pertama
+        sangat menentukan.
+      </p>
+      <p>
+        <strong>Tim DWBali</strong> siap membantu mereview cover letter kamu dan memberi saran
+        perbaikan yang jelas.
+      </p>
+    `,
+  },
+  {
+    id: 'apa-yang-dilakukan',
+    heading: 'Apa yang dilakukan dalam layanan Review Cover Letter?',
+    html: `
+      <p>
+        Kami membaca cover letter kamu sebagai satu kesatuan dengan CV dan posisi yang dituju.
+        Lalu kami memberi catatan yang bisa langsung kamu tindak lanjuti.
+      </p>
+      <ul>
+        <li>Memeriksa struktur: pembuka, isi, dan penutup.</li>
+        <li>Menilai apakah isinya relevan dengan posisi, usaha, dan kebutuhan pemberi kerja.</li>
+        <li>Mengecek nada, tata bahasa, dan ejaan.</li>
+        <li>Memberi saran agar surat terdengar personal, bukan hasil salin tempel.</li>
+        <li>Membantu versi bahasa Indonesia maupun bahasa Inggris bila diperlukan.</li>
+      </ul>
+      <p>
+        Hasilnya berupa catatan review dan saran perbaikan. Kamu bisa memperbaiki sendiri
+        atau meminta Tim DWBali mengerjakannya.
+      </p>
+    `,
+  },
+  {
+    id: 'cocok-untuk',
+    heading: 'Siapa yang cocok memakai layanan ini?',
+    html: `
+      <ul>
+        <li>Sudah punya draft cover letter tetapi belum yakin isinya sudah pas.</li>
+        <li>Sering memakai satu surat yang sama untuk semua lamaran.</li>
+        <li>Ingin melamar posisi hospitality dan perlu kesan pertama yang kuat.</li>
+        <li>Belum percaya diri dengan bahasa Inggris atau tata bahasa.</li>
+        <li>Butuh masukan cepat sebelum mengirim lamaran.</li>
+      </ul>
+    `,
+  },
+  {
+    id: 'tim-dwbali',
+    heading: 'Kenapa memilih Tim DWBali?',
+    html: `
+      <p>
+        Tim DWBali berpengalaman di bidang hospitality selama lebih dari 8 tahun. Kami paham
+        apa yang dicari hotel, villa, restoran, beach club, dan event organizer dari pelamar,
+        termasuk untuk posisi daily worker.
+      </p>
+      <p>
+        Kami melihat cover letter dari sudut pandang pemberi kerja, lalu memberi masukan
+        dengan bahasa yang mudah dipahami.
+      </p>
+    `,
+  },
+  {
+    id: 'alur-harga',
+    heading: 'Cara pesan dan harga',
+    html: `
+      <p>
+        Harga review cover letter mulai dari <strong>Rp15.000</strong>. Biaya akhir menyesuaikan
+        tingkat kesulitan dan panjang surat kamu. Konsultasi umum <strong>gratis</strong>.
+      </p>
+      <ol>
+        <li>Chat WhatsApp resmi dwbali.com dan ceritakan posisi yang dilamar.</li>
+        <li>Kirim draft cover letter, boleh sekalian CV-nya.</li>
+        <li>Kami cek dulu kondisi surat, lalu sepakati biaya dan waktu pengerjaan.</li>
+        <li>Pembayaran dan proses seluruhnya dilakukan via WhatsApp.</li>
+        <li>Kamu menerima catatan review dan saran perbaikan.</li>
+      </ol>
+      <p>
+        Belum punya cover letter sama sekali? Tim DWBali juga bisa membuatkannya dari awal.
+      </p>
+    `,
+  },
+];
+
+const toc = sections.map(({ id, heading }) => ({ id, label: heading }));
+---
+
+<ServicePost
+  title="Review Cover Letter — Layanan | dwbali.com"
+  description="Review cover letter kamu oleh Tim DWBali yang berpengalaman lebih dari 8 tahun di hospitality. Dapatkan catatan dan saran perbaikan. Mulai Rp15.000, proses via WhatsApp."
+  eyebrow="Layanan · Review Cover Letter"
+  heading="Review Cover Letter"
+  lead="Cover letter sudah ditulis, tapi masih ragu? Tim DWBali bantu periksa struktur, isi, dan bahasanya agar lebih meyakinkan."
+  price="Mulai Rp15.000"
+  waMessage="Halo Tim DWBali, saya mau konsultasi dan pesan layanan Review Cover Letter."
+  toc={toc}
+  sections={sections}
+/>

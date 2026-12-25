@@ -1,0 +1,109 @@
+---
+import ServicePost from '../../components/ServicePost.astro';
+
+const sections = [
+  {
+    id: 'masalah',
+    heading: 'Bingung mulai menulis CV dari nol?',
+    html: `
+      <p>
+        Membuat CV dari awal memang terasa gampang di pikiran, tetapi sering macet saat mulai
+        dikerjakan. Pengalaman kerja banyak tapi bingung cara menyusunnya, bingung urutan
+        yang benar, atau takut CV-nya terlihat kurang meyakinkan. Ada juga yang sudah menulis
+        panjang, tetapi saat dibaca ulang malah merasa salah dan tidak percaya diri.
+      </p>
+      <p>
+        Untuk kerja hospitality, CV yang kuat harus cepat menunjukkan posisi yang dilamar,
+        pengalaman yang relevan, dan keahlian yang kamu punya. Tanpa susunan yang jelas,
+        pengalaman bagus pun bisa tidak terlihat oleh pemberi kerja.
+      </p>
+      <p>
+        <strong>Tim DWBali</strong> siap membantu membuat CV kamu dari awal agar rapi, jelas,
+        dan siap dikirim.
+      </p>
+    `,
+  },
+  {
+    id: 'apa-yang-dibuat',
+    heading: 'Apa yang kamu dapatkan?',
+    html: `
+      <p>
+        Kamu cukup bercerita tentang pengalaman, pendidikan, dan posisi yang ingin dilamar.
+        Kami yang menyusunnya menjadi CV yang siap pakai.
+      </p>
+      <ul>
+        <li>CV dibuat dari nol sesuai posisi dan pengalaman kamu.</li>
+        <li>Susunan rapi dan mudah dibaca oleh rekruter maupun sistem seleksi.</li>
+        <li>Pengalaman kerja ditulis dengan kalimat yang jelas dan menunjukkan hasil kerja.</li>
+        <li>Bahasa Indonesia atau bahasa Inggris, sesuai kebutuhan lamaran.</li>
+        <li>Revisi sampai kamu merasa yakin dengan isi CV-nya.</li>
+      </ul>
+      <p>
+        Kamu juga mendapat file yang siap dicetak atau dikirim lewat email dan WhatsApp.
+      </p>
+    `,
+  },
+  {
+    id: 'cocok-untuk',
+    heading: 'Siapa yang cocok memakai layanan ini?',
+    html: `
+      <ul>
+        <li>Belum pernah punya CV dan ingin mulai melamar kerja.</li>
+        <li>Punya CV lama yang sudah tidak sesuai dengan pengalaman sekarang.</li>
+        <li>Pindah dari pekerjaan lain ke bidang hospitality.</li>
+        <li>Ingin melamar posisi yang lebih tinggi dan perlu CV yang lebih meyakinkan.</li>
+        <li>Tidak punya waktu menulis dan merapikan CV sendiri.</li>
+      </ul>
+    `,
+  },
+  {
+    id: 'tim-dwbali',
+    heading: 'Kenapa memilih Tim DWBali?',
+    html: `
+      <p>
+        Tim DWBali berpengalaman di bidang hospitality selama lebih dari 8 tahun. Kami terbiasa
+        melihat kebutuhan hotel, villa, restoran, beach club, dan event organizer, termasuk
+        untuk posisi daily worker.
+      </p>
+      <p>
+        Karena itu, CV yang kami buat tidak hanya rapi secara tampilan, tetapi juga sesuai
+        dengan cara pemberi kerja hospitality menilai pelamar.
+      </p>
+    `,
+  },
+  {
+    id: 'alur-harga',
+    heading: 'Cara pesan dan harga',
+    html: `
+      <p>
+        Harga pembuatan CV mulai dari <strong>Rp50.000</strong>. Biaya akhir menyesuaikan
+        tingkat kesulitan dan kebutuhan CV kamu. Konsultasi umum <strong>gratis</strong>.
+      </p>
+      <ol>
+        <li>Chat WhatsApp resmi dwbali.com dan ceritakan posisi yang ingin dilamar.</li>
+        <li>Kirim data diri, pengalaman, dan pendidikan yang kamu punya.</li>
+        <li>Kami sepakati biaya, cakupan, dan waktu pengerjaan.</li>
+        <li>Pembayaran dan seluruh proses dilakukan via WhatsApp.</li>
+        <li>Kamu menerima CV yang siap dipakai, lalu bisa minta revisi bila perlu.</li>
+      </ol>
+      <p>
+        Sudah punya CV tapi belum yakin isinya? Kamu bisa mulai dari layanan Review CV.
+      </p>
+    `,
+  },
+];
+
+const toc = sections.map(({ id, heading }) => ({ id, label: heading }));
+---
+
+<ServicePost
+  title="Buat CV — Layanan | dwbali.com"
+  description="Buat CV dari awal bersama Tim DWBali yang berpengalaman lebih dari 8 tahun di hospitality. Rapi, jelas, dan siap dikirim. Mulai Rp50.000, proses via WhatsApp."
+  eyebrow="Layanan · Buat CV"
+  heading="Buat CV"
+  lead="Tidak perlu bingung mulai dari mana. Ceritakan pengalaman kamu, Tim DWBali buatkan CV yang rapi dan siap dikirim."
+  price="Mulai Rp50.000"
+  waMessage="Halo Tim DWBali, saya mau konsultasi dan pesan layanan Buat CV."
+  toc={toc}
+  sections={sections}
+/>

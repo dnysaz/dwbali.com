@@ -53,9 +53,12 @@ export function formatWorkDate(value: string): string {
     .join(' s/d ');
 }
 
+// Gambar default Info DW jika pengguna tidak mengunggah gambar.
+export const DEFAULT_JOB_IMAGE = '/images/info-dw-default.svg';
+
 export function jobImageSrc(row: Pick<InfoDw, 'imageKey' | 'category'>): string {
   if (row.imageKey) return `/api/image?key=${encodeURIComponent(row.imageKey)}`;
-  return categoryImage(row.category);
+  return DEFAULT_JOB_IMAGE;
 }
 
 export function toJobCard(row: InfoDw): Job {

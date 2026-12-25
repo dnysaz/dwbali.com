@@ -172,52 +172,96 @@ const jobsJson = JSON.stringify(jobsData)
             <p>Belum ada Info DW dari pengguna.</p>
           </div>
         ) : (
-          <div class="dash-list">
-            {jobs.map((job) => (
-              <div class="dash-item admin-item" data-status={normalizeStatus(job.status)} hidden={normalizeStatus(job.status) !== defaultFilter}>
-                <img class="dash-thumb" src={jobImageSrc(job)} alt={job.title} width="96" height="54" loading="lazy" />
-                <div class="dash-item-main">
-                  <strong>
-                    <button type="button" class="dash-item-title admin-title-btn" data-preview-id={job.id}>
-                      {job.title}
-                    </button>
-                  </strong>
-                  <span>{job.employerName} · {job.area} · {job.workDate}</span>
-                  <span class="admin-owner"><Icon name="users" size={12} /> {job.ownerEmail} · {job.code}</span>
-                </div>
-                <div class="dash-item-meta admin-meta">
-                  <span class="dash-rate">Rp{Number(job.rate).toLocaleString('id-ID')} / hari</span>
-                  <span class={normalizeStatus(job.status) === 'active' ? 'badge badge-verified' : 'badge badge-unverified'}>
-                    {statusLabel(job.status)}
-                  </span>
-                  <form method="post" class="admin-action-form">
-                    <input type="hidden" name="id" value={job.id} />
-                    {normalizeStatus(job.status) === 'pending' && (
-                      <button class="btn btn-primary admin-btn" name="action" value="approve" type="submit">Setujui</button>
-                    )}
-                    {normalizeStatus(job.status) !== 'rejected' && (
-                      <button
-                        class="btn btn-outline admin-btn"
-                        type="button"
-                        data-reject-id={job.id}
-                        data-reject-title={`${job.title} — ${job.ownerEmail}`}
-                      >
-                        Tolak
-                      </button>
-                    )}
-                    <button
-                      class="btn btn-danger-outline admin-btn"
-                      name="action"
-                      value="delete"
-                      type="submit"
-                      data-confirm-delete={`Hapus Info DW "${job.title}" milik ${job.ownerEmail}? Tindakan ini permanen.`}
-                    >
-                      Hapus
-                    </button>
-                  </form>
-                </div>
-              </div>
-            ))}
+          <div class="panel admin-users-panel admin-products-panel admin-info-panel">
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-products-table admin-info-table">
+                <thead>
+                  <tr>
+                    <th>Info DW</th>
+                    <th>Pemberi</th>
+                    <th>Area / Tanggal</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jobs.map((job) => (
+                    <tr class="admin-item" data-status={normalizeStatus(job.status)} hidden={normalizeStatus(job.status) !== defaultFilter}>
+                      <td data-label="Info DW">
+                        <div class="admin-product-cell">
+                          <img class="admin-product-thumb" src={jobImageSrc(job)} alt={job.title} width="64" height="48" loading="lazy" />
+                          <button
+                            type="button"
+                            class="admin-product-link admin-title-btn"
+                            data-preview-id={job.id}
+                            title={job.title}
+                          >
+                            {job.title}
+                          </button>
+                        </div>
+                      </td>
+                      <td data-label="Pemberi">
+                        <div class="admin-product-sub">
+                          <strong>{job.employerName}</strong>
+                          <span>{job.employerType} · {job.ownerEmail}</span>
+                        </div>
+                      </td>
+                      <td data-label="Area / Tanggal">
+                        <div class="admin-product-sub">
+                          <strong>{job.area}</strong>
+                          <span>{job.workDate}</span>
+                        </div>
+                      </td>
+                      <td data-label="Status">
+                        <span class={normalizeStatus(job.status) === 'active' ? 'badge badge-verified' : 'badge badge-unverified'}>
+                          {statusLabel(job.status)}
+                        </span>
+                      </td>
+                      <td data-label="Action">
+                        <form method="post" class="admin-action-form">
+                          <input type="hidden" name="id" value={job.id} />
+                          {normalizeStatus(job.status) === 'pending' && (
+                            <button
+                              class="btn btn-primary admin-icon-btn"
+                              name="action"
+                              value="approve"
+                              type="submit"
+                              title="Setujui Info DW"
+                              aria-label={`Setujui ${job.title}`}
+                            >
+                              <Icon name="check" size={15} />
+                            </button>
+                          )}
+                          {normalizeStatus(job.status) !== 'rejected' && (
+                            <button
+                              class="btn btn-outline admin-icon-btn"
+                              type="button"
+                              data-reject-id={job.id}
+                              data-reject-title={`${job.title} — ${job.ownerEmail}`}
+                              title="Tolak Info DW"
+                              aria-label={`Tolak ${job.title}`}
+                            >
+                              <Icon name="close" size={15} />
+                            </button>
+                          )}
+                          <button
+                            class="btn btn-danger-outline admin-icon-btn"
+                            name="action"
+                            value="delete"
+                            type="submit"
+                            data-confirm-delete={`Hapus Info DW "${job.title}" milik ${job.ownerEmail}? Tindakan ini permanen.`}
+                            title="Hapus Info DW"
+                            aria-label={`Hapus ${job.title}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
         {jobs.length > 0 && !hasDefaultJobs && (
@@ -262,14 +306,18 @@ const jobsJson = JSON.stringify(jobsData)
               <form method="post" class="admin-action-form">
                 <input type="hidden" name="action" value="approve" />
                 <input type="hidden" name="id" id="jd-approve-id" value="" />
-                <button class="btn btn-primary admin-btn" id="jd-approve-btn" type="submit">Setujui</button>
+                <button class="btn btn-primary admin-icon-btn" id="jd-approve-btn" type="submit" title="Setujui Info DW" aria-label="Setujui Info DW">
+                  <Icon name="check" size={15} />
+                </button>
               </form>
-              <button class="btn btn-outline admin-btn" id="jd-reject-btn" type="button">Tolak</button>
+              <button class="btn btn-outline admin-icon-btn" id="jd-reject-btn" type="button" title="Tolak Info DW" aria-label="Tolak Info DW">
+                <Icon name="close" size={15} />
+              </button>
               <form method="post" class="admin-action-form">
                 <input type="hidden" name="action" value="delete" />
                 <input type="hidden" name="id" id="jd-delete-id" value="" />
-                <button class="btn btn-danger-outline admin-btn" id="jd-delete-btn" type="submit" data-confirm-delete="">
-                  Hapus
+                <button class="btn btn-danger-outline admin-icon-btn" id="jd-delete-btn" type="submit" data-confirm-delete="" title="Hapus Info DW" aria-label="Hapus Info DW">
+                  <Icon name="trash" size={15} />
                 </button>
               </form>
             </div>
@@ -422,7 +470,7 @@ const jobsJson = JSON.stringify(jobsData)
         const job = jobsData.find((item) => String(item.id) === btn.dataset.previewId);
         if (!job || !detailModal) return;
         setText('#jd-title', job.title || '-');
-        setText('#jd-code', `${job.code || '-'} · ${job.statusText || ''}`);
+        setText('#jd-code', job.statusText || '');
         setText('#jd-desc', job.description || '-');
         const img = document.querySelector<HTMLImageElement>('#jd-img');
         if (img) {

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { safeRedirectPath } from '../../../../lib/auth';
 import { isAdminEmail } from '../../../../lib/admin';
+import { verifyOAuthState } from '../../../../lib/oauth-state';
 
 export async function GET({ url, cookies }: { url: URL; cookies: any }) {
   const clientId = import.meta.env.GOOGLE_CLIENT_ID ?? '';
@@ -15,7 +16,9 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
   const stateParam = url.searchParams.get('state') ?? '';
   const stateCookie = cookies.get('dwbali_oauth_state')?.value ?? '';
   cookies.delete('dwbali_oauth_state', { path: '/' });
-  if (!stateParam || !stateCookie || stateParam !== stateCookie) {
+  const verifiedState = await verifyOAuthState(stateParam);
+  // Cookie tetap dicek jika ada; di PWA cookie bisa tidak terbawa ke callback.
+  if (!verifiedState || (stateCookie && stateCookie !== stateParam)) {
     return new Response('State OAuth tidak valid. Silakan ulangi login.', { status: 400 });
   }
 
@@ -93,7 +96,9 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
 
     const token = await createSessionToken(email, { name, picture });
 
-    const next = safeRedirectPath(cookies.get('dwbali_oauth_next')?.value);
+    const next =
+      safeRedirectPath(cookies.get('dwbali_oauth_next')?.value) ||
+      safeRedirectPath(verifiedState.next);
     cookies.delete('dwbali_oauth_next', { path: '/' });
 
     let location = isAdminEmail(email) ? siteUrl + '/admin' : siteUrl + '/dashboard';

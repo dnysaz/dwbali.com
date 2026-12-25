@@ -1,0 +1,110 @@
+---
+import ServicePost from '../../components/ServicePost.astro';
+
+const sections = [
+  {
+    id: 'masalah',
+    heading: 'CV sudah merasa benar, tapi kenapa masih belum dilirik?',
+    html: `
+      <p>
+        Membuat CV sering dianggap gampang: tulis nama, pengalaman kerja, lalu kirim. Padahal
+        banyak pencari kerja sudah merasa CV-nya benar, tetapi tetap tidak dipanggil. Ada yang
+        formatnya berantakan di HP, ada yang pengalaman kerjanya bagus tetapi tidak terbaca
+        oleh HRD, dan ada yang tiba-tiba tidak percaya diri saat membaca CV-nya sendiri.
+      </p>
+      <p>
+        Di dunia hospitality, CV yang bagus bukan yang paling panjang, tetapi yang cepat
+        menunjukkan posisi, pengalaman, dan keahlian yang relevan. Kalau bagian penting
+        tenggelam, rekruter bisa melewatinya dalam hitungan detik.
+      </p>
+      <p>
+        Kamu tidak perlu menghadapi ini sendiri. <strong>Tim DWBali</strong> siap membantu
+        mereview CV kamu dan memberi masukan yang jelas.
+      </p>
+    `,
+  },
+  {
+    id: 'apa-yang-dilakukan',
+    heading: 'Apa yang dilakukan dalam layanan Review CV?',
+    html: `
+      <p>
+        Kami membaca CV kamu secara menyeluruh, seperti rekruter yang sedang menyaring pelamar.
+        Setelah itu kami memberi catatan yang bisa langsung kamu perbaiki.
+      </p>
+      <ul>
+        <li>Memeriksa struktur, urutan isi, dan keterbacaan CV.</li>
+        <li>Menilai apakah pengalaman dan keahlian sudah relevan dengan posisi yang dituju.</li>
+        <li>Menyoroti bagian yang perlu diperbaiki, mulai dari kalimat, data, hingga tampilan.</li>
+        <li>Memberi saran perbaikan dan contoh cara menulis ulang bagian yang lemah.</li>
+        <li>Menjawab pertanyaan kamu seputar CV sebelum CV dikirim ke pemberi kerja.</li>
+      </ul>
+      <p>
+        Hasil review berupa catatan dan saran yang mudah dipahami. Kamu tetap pegang kendali
+        penuh atas CV kamu.
+      </p>
+    `,
+  },
+  {
+    id: 'cocok-untuk',
+    heading: 'Siapa yang cocok memakai layanan ini?',
+    html: `
+      <ul>
+        <li>Pencari kerja yang sudah punya CV tetapi belum yakin isinya sudah benar.</li>
+        <li>Daily worker atau pekerja hospitality yang ingin pindah ke posisi lebih baik.</li>
+        <li>Fresh graduate yang belum berpengalaman menyusun CV.</li>
+        <li>Kamu yang sudah sering kirim CV tetapi jarang mendapat balasan.</li>
+      </ul>
+    `,
+  },
+  {
+    id: 'tim-dwbali',
+    heading: 'Kenapa memilih Tim DWBali?',
+    html: `
+      <p>
+        Tim DWBali berpengalaman di bidang hospitality selama lebih dari 8 tahun. Kami paham
+        apa yang dicari hotel, villa, restoran, beach club, dan event organizer saat merekrut
+        daily worker maupun staf tetap.
+      </p>
+      <p>
+        Masukan kami bukan sekadar teori. Kami melihat CV dari sisi pemberi kerja, lalu
+        menjelaskannya dengan bahasa yang mudah dipahami.
+      </p>
+    `,
+  },
+  {
+    id: 'alur-harga',
+    heading: 'Cara pesan dan harga',
+    html: `
+      <p>
+        Harga review CV mulai dari <strong>Rp15.000</strong>. Biaya akhir menyesuaikan tingkat
+        kesulitan dan panjang CV kamu. Konsultasi umum <strong>gratis</strong>.
+      </p>
+      <ol>
+        <li>Chat WhatsApp resmi dwbali.com dan ceritakan kebutuhan kamu.</li>
+        <li>Kirim file CV dalam format yang bisa dibaca.</li>
+        <li>Kami cek dulu kondisi CV, lalu sepakati biaya dan waktu pengerjaan.</li>
+        <li>Pembayaran dan proses seluruhnya dilakukan via WhatsApp.</li>
+        <li>Kamu menerima catatan review dan saran perbaikan.</li>
+      </ol>
+      <p>
+        Perlu perbaikan lebih lanjut atau buat CV baru? Tim DWBali juga melayani pembuatan CV
+        dari awal.
+      </p>
+    `,
+  },
+];
+
+const toc = sections.map(({ id, heading }) => ({ id, label: heading }));
+---
+
+<ServicePost
+  title="Review CV — Layanan | dwbali.com"
+  description="Review CV kamu oleh Tim DWBali yang berpengalaman lebih dari 8 tahun di hospitality. Dapatkan catatan dan saran perbaikan. Mulai Rp15.000, proses via WhatsApp."
+  eyebrow="Layanan · Review CV"
+  heading="Review CV"
+  lead="CV kamu sudah merasa benar, tapi masih belum yakin? Tim DWBali bantu periksa, koreksi, dan beri saran perbaikan yang jelas."
+  price="Mulai Rp15.000"
+  waMessage="Halo Tim DWBali, saya mau konsultasi dan pesan layanan Review CV."
+  toc={toc}
+  sections={sections}
+/>

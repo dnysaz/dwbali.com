@@ -12,21 +12,21 @@ const items = [
   { href: '/', label: 'Beranda', icon: 'home' as const, active: path === '/' },
   {
     href: '/semua-dw',
-    label: 'Cari Kerja',
+    label: 'Cari',
     icon: 'search' as const,
     active: path.startsWith('/semua-dw') || path.startsWith('/location') || path.startsWith('/info-dw/'),
+  },
+  {
+    href: '/produk',
+    label: 'Produk',
+    icon: 'tag' as const,
+    active: path.startsWith('/produk'),
   },
   {
     href: loggedIn ? '/dashboard/create' : '/pasang-lowongan',
     label: 'Pasang',
     icon: 'plus' as const,
     active: path.startsWith('/pasang-lowongan') || path.startsWith('/dashboard/create'),
-  },
-  {
-    href: '/dashboard',
-    label: loggedIn ? 'Akun' : 'Masuk',
-    icon: 'user' as const,
-    active: path.startsWith('/dashboard') && !path.startsWith('/dashboard/create'),
   },
 ];
 ---

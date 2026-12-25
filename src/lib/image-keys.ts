@@ -39,6 +39,27 @@ export async function newJobImageKey(email: string): Promise<string> {
   return `jobs/${await ownerHash(email)}/${crypto.randomUUID()}.webp`;
 }
 
+// Gambar cover produk digital: products/<uuid>.webp (hanya admin yang bisa upload).
+export function isProductImageKey(key: string): boolean {
+  if (!key || key.includes('..') || key.includes('\\')) return false;
+  const parts = key.split('/');
+  return parts.length === 2 && parts[0] === 'products' && /\.webp$/i.test(parts[1]) && UUID.test(parts[1].replace(/\.webp$/i, ''));
+}
+
+export function newProductImageKey(): string {
+  return `products/${crypto.randomUUID()}.webp`;
+}
+
+export function imageKeyFromUrl(url: string | null | undefined): string | null {
+  if (!url || !url.startsWith('/api/image?')) return null;
+  try {
+    const key = new URL(url, 'http://localhost').searchParams.get('key');
+    return key || null;
+  } catch {
+    return null;
+  }
+}
+
 // Pastikan key yang dipasang di Info DW benar-benar milik user (atau legacy yang sudah terikat).
 export async function canUseJobImageKey(key: string, email: string): Promise<boolean> {
   if (!isJobImageKey(key)) return false;

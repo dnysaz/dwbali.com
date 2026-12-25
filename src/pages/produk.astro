@@ -1,0 +1,140 @@
+---
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { getProducts } from '../lib/products';
+
+const products = await getProducts();
+
+const formatPrice = (price: number) => (price === 0 ? 'Gratis' : `Rp${price.toLocaleString('id-ID')}`);
+
+const withPrice = products.map((product) => ({
+  ...product,
+  priceText: formatPrice(product.price),
+  originalPriceText: product.originalPrice ? formatPrice(product.originalPrice) : null,
+}));
+
+const featured = withPrice.find((product) => product.featured);
+const catalogProducts = withPrice.filter((product) => !product.featured);
+---
+
+<Layout
+  title="Produk Digital — Template CV, Cover Letter & Ebook | dwbali.com"
+  description="Katalog produk digital dwbali.com: template CV dan cover letter premium, ebook panduan interview hospitality, checklist lamaran kerja, dan template CV gratis. Bayar mudah via QRIS."
+>
+  <div class="container info-page">
+    <div class="breadcrumb">
+      <a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a>
+    </div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Produk Digital</span>
+      <h1>Produk digital untuk bantu melamar kerja</h1>
+      <p class="info-lead">
+        Template CV, template cover letter, ebook interview, dan panduan praktis yang bisa langsung
+        kamu pakai. Pilih produk untuk lihat detail, login dengan Google, lalu bayar via QRIS.
+      </p>
+      <div class="info-meta">
+        <span>{products.length} produk tersedia</span>
+        <span>Ada produk gratis</span>
+        <span>Pembayaran via QRIS</span>
+      </div>
+    </header>
+
+    {
+      featured && (
+        <section aria-label="Produk unggulan">
+          <a class="product-featured" href={`/produk/${featured.slug}`}>
+            <div class="product-featured-media">
+              <img src={featured.image} alt={featured.title} width="800" height="600" />
+              <span class="product-card-badge product-featured-badge">Produk Unggulan</span>
+            </div>
+            <div class="product-featured-body">
+              <span class="product-card-category">{featured.category}</span>
+              <h2>{featured.title}</h2>
+              <p class="product-featured-short">{featured.shortDesc}</p>
+              <div class="product-rating" aria-label={`Rating ${featured.rating} dari 5`}>
+                <span class="product-stars" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span class:list={['star', { filled: n <= featured.rating }]}>★</span>
+                  ))}
+                </span>
+                <span class="product-rating-text">{featured.rating}.0 · {featured.reviewCount} review</span>
+              </div>
+              <div class="product-featured-foot">
+                <div class="product-card-price">
+                  <strong>{featured.priceText}</strong>
+                  {featured.originalPriceText && <s>{featured.originalPriceText}</s>}
+                </div>
+                <span class="product-card-cta">Lihat Detail <Icon name="arrow" size={14} /></span>
+              </div>
+            </div>
+          </a>
+        </section>
+      )
+    }
+
+    <div class="section-head" style="margin:26px 0 16px;">
+      <div>
+        <span class="eyebrow">Katalog Produk</span>
+        <h2>Semua produk</h2>
+        <p>Klik kartu produk untuk melihat isi, fitur, harga, dan review. Produk gratis ada di daftar ini juga.</p>
+      </div>
+    </div>
+
+    <div class="product-grid">
+      {
+        catalogProducts.map((product) => (
+          <a class="product-card" href={`/produk/${product.slug}`}>
+            <div class="product-card-media">
+              <img src={product.image} alt={product.title} width="800" height="600" loading="lazy" />
+              {product.badge && (
+                <span class:list={['product-card-badge', { 'product-badge-free': product.price === 0 }]}>
+                  {product.badge}
+                </span>
+              )}
+            </div>
+            <div class="product-card-body">
+              <span class="product-card-category">{product.category}</span>
+              <h2>{product.title}</h2>
+              <p class="product-card-short">{product.shortDesc}</p>
+              <div class="product-rating" aria-label={`Rating ${product.rating} dari 5`}>
+                <span class="product-stars" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span class:list={['star', { filled: n <= product.rating }]}>★</span>
+                  ))}
+                </span>
+                <span class="product-rating-text">{product.rating}.0 · {product.reviewCount} review</span>
+              </div>
+              <div class="product-card-foot">
+                <div class="product-card-price">
+                  <strong>{product.priceText}</strong>
+                  {product.originalPriceText && <s>{product.originalPriceText}</s>}
+                </div>
+                <span class="product-card-cta">Lihat Detail <Icon name="arrow" size={14} /></span>
+              </div>
+            </div>
+          </a>
+        ))
+      }
+    </div>
+
+    <div class="info-note" style="margin-top:26px;">
+      <Icon name="chat" size={16} />
+      <span>
+        <strong>Cara beli:</strong> buka halaman detail produk, login dengan Google, lalu klik
+        <em>Beli Sekarang</em> dan bayar via QRIS. Link unduh tersedia di Dashboard &gt; Pembelian
+        dan berlaku 1 hari (24 jam). Info DW tetap <strong>gratis</strong>.
+      </span>
+    </div>
+
+    <div class="info-cta">
+      <a href="/layanan/review-cv" class="btn btn-outline">Lihat Layanan CV &amp; Cover Letter</a>
+      <a href="/kontak" class="btn btn-outline">Butuh Bantuan?</a>
+    </div>
+
+    <p style="margin-top:18px;font-size:0.82rem;color:var(--muted);">
+      Produk digital bersifat opsional. Pembelian tidak menjamin Anda mendapatkan pekerjaan.
+      Harga dapat berubah sewaktu-waktu.
+    </p>
+  </div>
+</Layout>

@@ -1,0 +1,226 @@
+---
+export const prerender = false;
+
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { midtransConfig } from '../../lib/midtrans';
+import {
+  formatDateTime,
+  formatRupiah,
+  getOrderByOrderId,
+  isDownloadActive,
+  syncOrder,
+} from '../../lib/orders';
+import { getDashboardUser } from '../../lib/user';
+
+const orderId = Astro.params.order ?? '';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect(`/api/auth/google?next=${encodeURIComponent(`/checkout/${orderId}`)}`);
+}
+
+let order = await getOrderByOrderId(orderId);
+if (!order || order.userEmail.toLowerCase() !== user.email.toLowerCase()) {
+  order = null;
+} else {
+  // Sinkronkan sekali saat halaman dibuka agar status lunas langsung terbaca.
+  order = await syncOrder(order);
+}
+
+const downloadActive = order ? isDownloadActive(order) : false;
+const isSandbox = !midtransConfig().isProduction;
+const qrSrc = order && order.status === 'pending' && order.qrUrl
+  ? `/api/checkout/qr?order=${encodeURIComponent(order.orderId)}`
+  : '';
+---
+
+<Layout title="Pembayaran QRIS — dwbali.com" noindex>
+  <div class="container dash-page checkout-page">
+    {
+      !order ? (
+        <div class="panel checkout-card">
+          <h1>Pesanan tidak ditemukan</h1>
+          <p>Pesanan ini tidak ada atau bukan milik akun Anda.</p>
+          <div class="form-actions">
+            <a href="/dashboard/pembelian" class="btn btn-primary">Ke Pembelian</a>
+            <a href="/produk" class="btn btn-outline">Lihat Produk</a>
+          </div>
+        </div>
+      ) : order.status === 'paid' ? (
+        <div class="panel checkout-card checkout-result">
+          <span class="checkout-icon success"><Icon name="check-circle" size={34} /></span>
+          <span class="eyebrow">Pembayaran Berhasil</span>
+          <h1>Terima kasih, pembayaran diterima</h1>
+          <p class="checkout-lead">
+            Produk <strong>{order.productTitle}</strong> sudah bisa diunduh. Link unduh berlaku 1 hari (24 jam).
+          </p>
+          <div class="checkout-summary">
+            <div><span>No. Pesanan</span><strong>{order.orderId}</strong></div>
+            <div><span>Total Bayar</span><strong>{formatRupiah(order.amount)}</strong></div>
+            <div><span>Metode</span><strong>QRIS</strong></div>
+            <div><span>Dibayar</span><strong>{formatDateTime(order.paidAt)}</strong></div>
+            <div>
+              <span>Link unduh berlaku sampai</span>
+              <strong>{formatDateTime(order.downloadExpiresAt)}</strong>
+            </div>
+          </div>
+          <div class="checkout-actions">
+            {
+              downloadActive ? (
+                <a
+                  href={`/api/purchase/download?order=${encodeURIComponent(order.orderId)}`}
+                  class="btn btn-primary checkout-download-btn"
+                >
+                  <Icon name="download" size={16} /> Unduh Produk
+                </a>
+              ) : (
+                <span class="checkout-expired-note">Masa unduh 1 hari sudah berakhir.</span>
+              )
+            }
+            <a
+              href={`/api/purchase/invoice?order=${encodeURIComponent(order.orderId)}`}
+              class="btn btn-outline"
+            >
+              <Icon name="file" size={16} /> Unduh Invoice
+            </a>
+            <a href="/dashboard/pembelian" class="btn btn-outline">Lihat Pembelian</a>
+          </div>
+        </div>
+      ) : order.status === 'pending' ? (
+        <div class="panel checkout-card checkout-qris">
+          <span class="eyebrow">Pembayaran QRIS</span>
+          <h1>Selesaikan Pembayaran</h1>
+          <p class="checkout-lead">
+            Scan QR di bawah dengan aplikasi e-wallet atau mobile banking yang mendukung QRIS.
+            Pembayaran otomatis terverifikasi setelah berhasil.
+          </p>
+
+          <div class="checkout-qris-grid">
+            <div class="checkout-qr-box">
+              {qrSrc ? (
+                <img src={qrSrc} alt={`QRIS pembayaran ${order.orderId}`} width="320" height="320" />
+              ) : (
+                <div class="checkout-qr-empty">
+                  <p>QR belum tersedia. Buat pesanan baru untuk mencoba lagi.</p>
+                  <a class="btn btn-primary" href={`/produk/${order.productSlug}`}>Buat Pesanan Baru</a>
+                </div>
+              )}
+            </div>
+            <div class="checkout-summary checkout-summary-qris">
+              <div><span>Produk</span><strong>{order.productTitle}</strong></div>
+              <div><span>Total Bayar</span><strong>{formatRupiah(order.amount)}</strong></div>
+              <div><span>No. Pesanan</span><strong>{order.orderId}</strong></div>
+              <div><span>Metode</span><strong>QRIS</strong></div>
+              <div>
+                <span>Batas Waktu</span>
+                <strong id="checkout-countdown" data-expires-at={order.expiresAt?.toISOString() ?? ''}>
+                  {order.expiresAt ? formatDateTime(order.expiresAt) : '-'}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <p class="checkout-note">
+            Bayar sesuai nominal <strong>{formatRupiah(order.amount)}</strong>. Jangan tutup halaman ini sebelum pembayaran selesai.
+            Setelah lunas, link unduh tampil di sini dan di menu <strong>Dashboard &gt; Pembelian</strong>.
+          </p>
+
+          {isSandbox && order.qrUrl && (
+            <p class="checkout-note checkout-sandbox-note">
+              Mode sandbox: buka{' '}
+              <a href={order.qrUrl} target="_blank" rel="noopener noreferrer">link gambar QR Midtrans</a>, salin URL-nya,
+              lalu tempel di QRIS Simulator untuk membayar.
+            </p>
+          )}
+
+          <div class="checkout-actions">
+            <button type="button" class="btn btn-primary" id="checkout-check-btn" data-order={order.orderId}>
+              Saya Sudah Bayar
+            </button>
+            <a href={`/produk/${order.productSlug}`} class="btn btn-outline">Kembali ke Produk</a>
+            <a href="/dashboard/pembelian" class="btn btn-outline">Lihat Pembelian</a>
+          </div>
+          <p class="checkout-status" id="checkout-status" role="status">Menunggu pembayaran...</p>
+        </div>
+      ) : (
+        <div class="panel checkout-card checkout-result">
+          <span class="checkout-icon failed"><Icon name="alert" size={30} /></span>
+          <span class="eyebrow">Pembayaran {order.status === 'expired' ? 'Kedaluwarsa' : 'Gagal'}</span>
+          <h1>Pesanan belum dibayar</h1>
+          <p class="checkout-lead">
+            {order.status === 'expired'
+              ? 'Waktu pembayaran QRIS sudah habis. Silakan buat pesanan baru untuk membeli produk ini.'
+              : 'Pembayaran tidak berhasil. Silakan coba lagi dengan pesanan baru.'}
+          </p>
+          <div class="checkout-summary">
+            <div><span>Produk</span><strong>{order.productTitle}</strong></div>
+            <div><span>Total Bayar</span><strong>{formatRupiah(order.amount)}</strong></div>
+            <div><span>No. Pesanan</span><strong>{order.orderId}</strong></div>
+          </div>
+          <div class="checkout-actions">
+            <a href={`/produk/${order.productSlug}`} class="btn btn-primary">Beli Lagi</a>
+            <a href="/dashboard/pembelian" class="btn btn-outline">Lihat Pembelian</a>
+          </div>
+        </div>
+      )
+    }
+  </div>
+
+  <script>
+    const orderId = document.querySelector<HTMLElement>('#checkout-check-btn')?.dataset.order ?? '';
+
+    if (orderId) {
+      const statusEl = document.querySelector<HTMLElement>('#checkout-status');
+      const checkBtn = document.querySelector<HTMLButtonElement>('#checkout-check-btn');
+      const countdownEl = document.querySelector<HTMLElement>('#checkout-countdown');
+      let checking = false;
+
+      const checkStatus = async (manual = false) => {
+        if (checking) return;
+        checking = true;
+        if (manual && statusEl) statusEl.textContent = 'Mengecek status pembayaran...';
+        try {
+          const res = await fetch(`/api/checkout/status?order=${encodeURIComponent(orderId)}`, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { status?: string };
+            if (data.status && data.status !== 'pending') {
+              window.location.reload();
+              return;
+            }
+            if (statusEl && manual) statusEl.textContent = 'Pembayaran belum terdeteksi. Coba lagi sebentar.';
+          }
+        } catch {
+          if (statusEl && manual) statusEl.textContent = 'Gagal mengecek status. Coba lagi.';
+        } finally {
+          checking = false;
+        }
+      };
+
+      checkBtn?.addEventListener('click', () => checkStatus(true));
+      const poll = window.setInterval(() => checkStatus(false), 5000);
+      window.addEventListener('pagehide', () => window.clearInterval(poll));
+
+      // Hitung mundur tampilan sampai batas waktu QRIS.
+      const expiresAt = countdownEl?.dataset.expiresAt ? new Date(countdownEl.dataset.expiresAt).getTime() : 0;
+      if (expiresAt) {
+        const tick = () => {
+          const diff = expiresAt - Date.now();
+          if (diff <= 0) {
+            if (countdownEl) countdownEl.textContent = 'Waktu habis';
+            checkStatus(false);
+            return;
+          }
+          const mins = Math.floor(diff / 60000);
+          const secs = Math.floor((diff % 60000) / 1000);
+          if (countdownEl) countdownEl.textContent = `${mins} menit ${String(secs).padStart(2, '0')} detik`;
+          window.setTimeout(tick, 1000);
+        };
+        tick();
+      }
+    }
+  </script>
+</Layout>

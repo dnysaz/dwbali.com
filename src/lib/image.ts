@@ -96,3 +96,8 @@ export function compressAvatar(file: File): Promise<CompressedImage> {
 export function compressThumbnail(file: File): Promise<CompressedImage> {
   return compressWithCrop(file, 16 / 9, [720, 540, 400]);
 }
+
+// Cover produk digital: rasio 4:3 sesuai kartu produk.
+export function compressProduct(file: File): Promise<CompressedImage> {
+  return compressWithCrop(file, 4 / 3, [800, 640, 480]);
+}

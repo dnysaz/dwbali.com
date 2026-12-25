@@ -1,0 +1,225 @@
+---
+export const prerender = false;
+
+import { and, eq } from 'drizzle-orm';
+import DashboardNav from '../../components/DashboardNav.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { orders as ordersTable } from '../../db/schema';
+import {
+  formatDateTime,
+  formatRupiah,
+  getOrdersByUser,
+  isDownloadActive,
+  statusLabel,
+} from '../../lib/orders';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/dashboard');
+}
+
+if (Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  if (data.get('action') === 'delete') {
+    const id = String(data.get('orderId') ?? '').trim();
+    if (id) {
+      await db
+        .delete(ordersTable)
+        .where(and(eq(ordersTable.orderId, id), eq(ordersTable.userEmail, user.email)));
+    }
+  }
+  return Astro.redirect('/dashboard/pembelian?deleted=1');
+}
+
+const orders = await getOrdersByUser(user.email);
+const now = new Date();
+const deleted = Astro.url.searchParams.get('deleted') === '1';
+const errorCode = Astro.url.searchParams.get('error') ?? '';
+const errorMessage =
+  errorCode === 'expired'
+    ? 'Link unduh sudah tidak berlaku (masa unduh 1 hari sudah habis).'
+    : errorCode === 'nofile'
+      ? 'File produk belum tersedia. Hubungi admin dwbali.com.'
+      : errorCode === 'notfound'
+        ? 'Pesanan tidak ditemukan.'
+        : '';
+---
+
+<Layout title="Pembelian — dwbali.com" noindex>
+  <div class="container dash-page">
+    <header class="dash-hero">
+      <div>
+        <span class="eyebrow">Dashboard</span>
+        <h1 class="dash-title">Pembelian</h1>
+        <p class="dash-sub">Riwayat pembelian dan pembayaran produk digital Anda. Link unduh berlaku 1 hari setelah pembayaran.</p>
+      </div>
+    </header>
+    <DashboardNav active="pembelian" user={user} />
+
+    <div class="panel admin-products-panel">
+      <div class="dash-list-head">
+        <h2>Riwayat pembelian</h2>
+        <span class="dash-count"><Icon name="tag" size={13} /> {orders.length} pesanan</span>
+      </div>
+
+      {errorMessage && <div class="dash-error" style="margin-top:12px;">{errorMessage}</div>}
+      {deleted && <div class="dash-success" style="margin-top:12px;">Riwayat pembelian berhasil dihapus.</div>}
+
+      {
+        orders.length === 0 ? (
+          <div class="dash-empty">
+            <p>Belum ada pembelian produk.</p>
+            <a class="btn btn-primary" href="/produk">
+              <Icon name="grid" size={16} /> Lihat Produk Digital
+            </a>
+          </div>
+        ) : (
+          <div class="admin-table-wrap">
+            <table class="admin-table admin-products-table pembelian-table">
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th>Tanggal</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Link Unduh</th>
+                  <th>Hapus</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => {
+                  const active = isDownloadActive(order, now);
+                  const badgeClass =
+                    order.status === 'paid'
+                      ? 'badge badge-verified'
+                      : order.status === 'pending'
+                        ? 'badge badge-unverified'
+                        : 'badge badge-expired';
+                  return (
+                    <tr class="admin-item">
+                      <td data-label="Produk">
+                        <div class="admin-product-cell pembelian-product-cell">
+                          <div class="admin-product-sub">
+                            <a
+                              class="admin-product-link"
+                              href={`/produk/${order.productSlug}`}
+                              title={order.productTitle}
+                            >
+                              {order.productTitle}
+                            </a>
+                            <span>No. {order.orderId} · QRIS</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label="Tanggal">
+                        <span class="admin-product-stats">{formatDateTime(order.createdAt)}</span>
+                      </td>
+                      <td data-label="Total">
+                        <strong>{formatRupiah(order.amount)}</strong>
+                      </td>
+                      <td data-label="Status">
+                        <span class={badgeClass}>
+                          <Icon name={order.status === 'paid' ? 'check-circle' : order.status === 'pending' ? 'clock' : 'alert'} size={13} />{' '}
+                          {statusLabel(order.status)}
+                        </span>
+                      </td>
+                      <td data-label="Link Unduh">
+                        {order.status === 'paid' ? (
+                          <div class="pembelian-download">
+                            {active && (
+                              <a
+                                class="btn btn-primary admin-icon-btn pembelian-download-btn"
+                                href={`/api/purchase/download?order=${encodeURIComponent(order.orderId)}`}
+                                title={`Unduh ${order.productTitle}`}
+                                aria-label={`Unduh ${order.productTitle}`}
+                              >
+                                <Icon name="download" size={15} />
+                              </a>
+                            )}
+                            <a
+                              class="btn btn-outline admin-icon-btn"
+                              href={`/api/purchase/invoice?order=${encodeURIComponent(order.orderId)}`}
+                              title="Unduh Invoice PDF"
+                              aria-label={`Unduh invoice ${order.productTitle}`}
+                            >
+                              <Icon name="file" size={15} />
+                            </a>
+                            <span class="pembelian-until">
+                              {active
+                                ? `Berlaku s.d. ${formatDateTime(order.downloadExpiresAt)}`
+                                : `Kedaluwarsa ${formatDateTime(order.downloadExpiresAt)}`}
+                            </span>
+                          </div>
+                        ) : order.status === 'pending' ? (
+                          <a
+                            class="btn btn-outline pembelian-pay-btn"
+                            href={`/checkout/${order.orderId}`}
+                          >
+                            Bayar / Cek Status
+                          </a>
+                        ) : (
+                          <a class="btn btn-outline pembelian-pay-btn" href={`/produk/${order.productSlug}`}>
+                            Beli Lagi
+                          </a>
+                        )}
+                      </td>
+                      <td data-label="Hapus">
+                        <button
+                          type="button"
+                          class="btn btn-danger-outline admin-icon-btn pembelian-delete-btn"
+                          data-delete-order={order.orderId}
+                          data-delete-title={order.productTitle}
+                          data-delete-status={order.status}
+                          title="Hapus riwayat pembelian"
+                          aria-label={`Hapus riwayat pembelian ${order.productTitle}`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </div>
+  </div>
+
+  <script>
+    import { confirmModal } from '../../lib/confirm-modal';
+
+    document.querySelectorAll<HTMLButtonElement>('[data-delete-order]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const orderId = btn.dataset.deleteOrder;
+        if (!orderId) return;
+        const title = btn.dataset.deleteTitle || 'produk ini';
+        const isPaid = btn.dataset.deleteStatus === 'paid';
+        const ok = await confirmModal({
+          title: 'Hapus riwayat pembelian?',
+          message: isPaid
+            ? `Riwayat pembelian "${title}" akan dihapus permanen. Link unduh dan invoice untuk pesanan ini tidak bisa diakses lagi.`
+            : `Riwayat pembelian "${title}" akan dihapus permanen.`,
+          confirmText: 'Ya, hapus',
+          cancelText: 'Batal',
+          danger: true,
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        const body = new FormData();
+        body.set('action', 'delete');
+        body.set('orderId', orderId);
+        try {
+          await fetch('/dashboard/pembelian', { method: 'POST', body });
+          window.location.href = '/dashboard/pembelian?deleted=1';
+        } catch {
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
+</Layout>

@@ -1,4 +1,5 @@
 import { safeRedirectPath } from '../../../lib/auth';
+import { createOAuthState } from '../../../lib/oauth-state';
 
 export async function GET({ url, cookies }: { url: URL; cookies: any }) {
   const clientId = import.meta.env.GOOGLE_CLIENT_ID ?? '';
@@ -9,8 +10,12 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
     return new Response('Google OAuth belum dikonfigurasi', { status: 500 });
   }
 
-  // State acak untuk mencegah login CSRF.
-  const state = crypto.randomUUID();
+  // State bertanda tangan untuk mencegah login CSRF dan tetap valid di PWA.
+  const next = safeRedirectPath(url.searchParams.get('next'));
+  const state = await createOAuthState(next);
+  if (!state) {
+    return new Response('OAuth belum dikonfigurasi', { status: 500 });
+  }
   cookies.set('dwbali_oauth_state', state, {
     path: '/',
     httpOnly: true,
@@ -20,7 +25,6 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
   });
 
   // Simpan halaman asal agar setelah login pengguna kembali ke posisi semula.
-  const next = safeRedirectPath(url.searchParams.get('next'));
   if (next) {
     cookies.set('dwbali_oauth_next', next, {
       path: '/',

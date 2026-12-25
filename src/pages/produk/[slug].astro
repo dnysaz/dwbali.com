@@ -1,0 +1,263 @@
+---
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { verifySessionToken } from '../../lib/auth';
+import { getProductBySlug, getProducts, incrementProductView } from '../../lib/products';
+
+const { slug } = Astro.params;
+const found = await getProductBySlug(slug ?? '');
+
+if (!found) {
+  Astro.response.status = 404;
+} else {
+  // Hitung view untuk produk yang tampil di halaman publik.
+  try {
+    await incrementProductView(found.id);
+  } catch {
+    // Jangan gagalkan halaman jika pencatatan view gagal.
+  }
+}
+
+const formatPrice = (price: number) => (price === 0 ? 'Gratis' : `Rp${price.toLocaleString('id-ID')}`);
+const product = found;
+const priceText = product ? formatPrice(product.price) : '';
+const originalPriceText = product?.originalPrice ? formatPrice(product.originalPrice) : null;
+const isFree = product?.price === 0;
+const session = await verifySessionToken(Astro.cookies.get('dwbali_session')?.value ?? '');
+const isLoggedIn = !!session;
+const loginUrl = `/api/auth/google?next=${encodeURIComponent(`/produk/${product?.slug ?? ''}?beli=1`)}`;
+const allProducts = product ? await getProducts() : [];
+const related = product
+  ? allProducts.filter((item) => item.slug !== product.slug && item.price > 0).slice(0, 3)
+  : [];
+---
+
+<Layout
+  title={product ? `${product.title} — Produk Digital | dwbali.com` : 'Produk tidak ditemukan — dwbali.com'}
+  description={product?.shortDesc ?? 'Produk digital dwbali.com.'}
+>
+  {
+    !product ? (
+      <div class="container info-page">
+        <div class="empty-state">
+          <strong>Produk tidak ditemukan</strong>
+          Produk yang kamu cari tidak tersedia.
+        </div>
+        <div class="info-cta">
+          <a href="/produk" class="btn btn-primary">Kembali ke Produk Digital</a>
+        </div>
+      </div>
+    ) : (
+      <div class="container info-page">
+        <div class="breadcrumb">
+          <a href="/produk" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke Produk Digital</a>
+        </div>
+
+        <div class="product-detail">
+          <div class="product-detail-media">
+            <img src={product.image} alt={product.title} width="800" height="600" />
+            {product.badge && <span class="product-card-badge product-detail-badge">{product.badge}</span>}
+          </div>
+
+          <div class="product-detail-info">
+            <span class="product-card-category">{product.category}</span>
+            <h1>{product.title}</h1>
+
+            <div class="product-rating" aria-label={`Rating ${product.rating} dari 5`}>
+              <span class="product-stars" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <span class:list={['star', { filled: n <= product.rating }]}>★</span>
+                ))}
+              </span>
+              <span class="product-rating-text">{product.rating}.0 · {product.reviewCount} review</span>
+            </div>
+
+            <p class="product-detail-short">{product.shortDesc}</p>
+
+            <div class="product-detail-price">
+              <strong>{priceText}</strong>
+              {originalPriceText && <s>{originalPriceText}</s>}
+            </div>
+
+            <p class="product-detail-desc">{product.description}</p>
+
+            <div class="product-detail-format">
+              <Icon name="file" size={16} /> Format: <strong>{product.format}</strong>
+            </div>
+
+            {
+              isFree ? (
+                <a
+                  href={product.downloadUrl}
+                  class="btn btn-primary product-detail-buy"
+                  id="product-download-link"
+                  data-product-slug={product.slug}
+                  download
+                >
+                  Unduh Gratis <Icon name="arrow" size={16} />
+                </a>
+              ) : isLoggedIn ? (
+                <button
+                  type="button"
+                  class="btn btn-primary product-detail-buy"
+                  id="product-buy-btn"
+                  data-slug={product.slug}
+                  data-login-url={loginUrl}
+                >
+                  Beli Sekarang <Icon name="arrow" size={16} />
+                </button>
+              ) : (
+                <a href={loginUrl} class="btn btn-primary product-detail-buy" data-login-url={loginUrl}>
+                  Login &amp; Beli Sekarang <Icon name="arrow" size={16} />
+                </a>
+              )
+            }
+
+            <p class="product-detail-note product-buy-error" id="product-buy-error" hidden></p>
+
+            <p class="product-detail-note">
+              {isFree
+                ? 'Produk gratis. File langsung terunduh dalam format PDF.'
+                : 'Pembayaran hanya via QRIS Midtrans. Wajib login dengan Google dulu. Setelah bayar, link unduh tersedia di Dashboard > Pembelian dan berlaku 1 hari (24 jam).'}
+            </p>
+          </div>
+          <div class="product-detail-content">
+            <div class="product-detail-sections">
+              <section class="info-section">
+            <h2>Isi dan fitur produk</h2>
+            <ul class="product-detail-list">
+              {product.features.map((feature) => (
+                <li><Icon name="check" size={15} /> {feature}</li>
+              ))}
+            </ul>
+          </section>
+
+          <section class="info-section" id="review">
+            <h2>Review pembeli</h2>
+            <div class="product-review-summary">
+              <div class="product-review-score">
+                <strong>{product.rating}.0</strong>
+                <span class="product-stars" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span class:list={['star', { filled: n <= product.rating }]}>★</span>
+                  ))}
+                </span>
+                <span>dari {product.reviewCount} review</span>
+              </div>
+            </div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-cta">
+          <a href="/produk" class="btn btn-outline">Lihat Produk Lain</a>
+          <a href="/kontak" class="btn btn-outline">Butuh Bantuan?</a>
+        </div>
+
+        {related.length > 0 && (
+          <section style="margin-top:34px;">
+            <div class="section-head" style="margin-bottom:16px;">
+              <div>
+                <span class="eyebrow">Produk Lainnya</span>
+                <h2>Mungkin kamu juga suka</h2>
+              </div>
+            </div>
+            <div class="product-grid">
+              {related.map((item) => (
+                <a class="product-card" href={`/produk/${item.slug}`}>
+                  <div class="product-card-media">
+                    <img src={item.image} alt={item.title} width="800" height="600" loading="lazy" />
+                    {item.badge && <span class="product-card-badge">{item.badge}</span>}
+                  </div>
+                  <div class="product-card-body">
+                    <span class="product-card-category">{item.category}</span>
+                    <h2>{item.title}</h2>
+                    <p class="product-card-short">{item.shortDesc}</p>
+                    <div class="product-card-foot">
+                      <div class="product-card-price">
+                        <strong>{formatPrice(item.price)}</strong>
+                      </div>
+                      <span class="product-card-cta">Lihat Detail <Icon name="arrow" size={14} /></span>
+                    </div>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    )
+  }
+</Layout>
+
+<script>
+  // Beli produk berbayar: buat transaksi QRIS lalu buka halaman checkout.
+  const buyBtn = document.querySelector<HTMLButtonElement>('#product-buy-btn');
+  const buyError = document.querySelector<HTMLElement>('#product-buy-error');
+  const showBuyError = (message: string) => {
+    if (!buyError) return;
+    buyError.textContent = message;
+    buyError.hidden = false;
+  };
+  const startCheckout = async () => {
+    if (!buyBtn) return;
+    const slug = buyBtn.dataset.slug || '';
+    const loginUrl = buyBtn.dataset.loginUrl || '/api/auth/google';
+    if (!slug) return;
+    if (buyError) buyError.hidden = true;
+    buyBtn.disabled = true;
+    const original = buyBtn.innerHTML;
+    buyBtn.textContent = 'Menyiapkan QRIS...';
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ slug }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 || data.login) {
+        window.location.href = loginUrl;
+        return;
+      }
+      if (!res.ok || !data.redirect) {
+        throw new Error(data.error || 'Gagal membuat pesanan. Coba lagi.');
+      }
+      window.location.href = data.redirect;
+    } catch (err) {
+      showBuyError(err instanceof Error ? err.message : 'Gagal membuat pesanan. Coba lagi.');
+      buyBtn.disabled = false;
+      buyBtn.innerHTML = original;
+    }
+  };
+  buyBtn?.addEventListener('click', startCheckout);
+
+  // Setelah login diarahkan balik dengan ?beli=1, langsung buka pembayaran.
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('beli') === '1' && buyBtn) {
+    params.delete('beli');
+    const qs = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+    startCheckout();
+  }
+
+  // Catat klik unduh produk gratis.
+  const downloadLink = document.getElementById('product-download-link');
+  if (downloadLink) {
+    downloadLink.addEventListener('click', () => {
+      const slug = downloadLink.getAttribute('data-product-slug') || '';
+      if (!slug) return;
+      const body = JSON.stringify({ slug, type: 'download' });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/produk-event', new Blob([body], { type: 'application/json' }));
+      } else {
+        fetch('/api/produk-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    });
+  }
+</script>

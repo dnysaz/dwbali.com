@@ -50,6 +50,7 @@ export const infoDw = pgTable('info_dw', {
   rejectionReason: text('rejection_reason'),
   verifiedAt: timestamp('verified_at'),
   postedAt: timestamp('posted_at').defaultNow().notNull(),
+  viewCount: integer('view_count').default(0).notNull(),
 });
 
 export const users = pgTable('users', {
@@ -98,5 +99,56 @@ export const reports = pgTable('reports', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+// Produk digital. File produk disimpan di luar aplikasi (link Google Drive),
+// gambar cover disimpan di object storage lewat /api/image?kind=product.
+export const products = pgTable('products', {
+  id: serial('id').primaryKey(),
+  slug: varchar('slug', { length: 180 }).notNull().unique(),
+  title: varchar('title', { length: 180 }).notNull(),
+  shortDesc: text('short_desc').notNull(),
+  description: text('description').notNull(),
+  category: varchar('category', { length: 60 }).notNull(),
+  price: integer('price').default(0).notNull(),
+  originalPrice: integer('original_price'),
+  format: varchar('format', { length: 120 }).notNull(),
+  features: jsonb('features').$type<string[]>().default([]).notNull(),
+  badge: varchar('badge', { length: 60 }),
+  featured: boolean('featured').default(false).notNull(),
+  icon: varchar('icon', { length: 30 }).default('file').notNull(),
+  image: text('image').notNull(),
+  rating: integer('rating').default(4).notNull(),
+  reviewCount: integer('review_count').default(0).notNull(),
+  downloadUrl: text('download_url'),
+  viewCount: integer('view_count').default(0).notNull(),
+  downloadCount: integer('download_count').default(0).notNull(),
+  // 'active' (tampil di /produk) | 'draft' (disimpan admin, belum tampil).
+  status: varchar('status', { length: 20 }).default('active').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// Pembelian produk digital. Pembayaran hanya lewat QRIS Midtrans.
+export const orders = pgTable('orders', {
+  id: serial('id').primaryKey(),
+  orderId: varchar('order_id', { length: 80 }).notNull().unique(),
+  userEmail: varchar('user_email', { length: 160 }).notNull(),
+  productId: integer('product_id').notNull(),
+  productSlug: varchar('product_slug', { length: 180 }).notNull(),
+  productTitle: varchar('product_title', { length: 180 }).notNull(),
+  amount: integer('amount').notNull(),
+  // 'pending' | 'paid' | 'expired' | 'failed'
+  status: varchar('status', { length: 20 }).default('pending').notNull(),
+  paymentType: varchar('payment_type', { length: 20 }).default('qris').notNull(),
+  transactionId: varchar('transaction_id', { length: 80 }),
+  qrUrl: text('qr_url'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  downloadExpiresAt: timestamp('download_expires_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type Employer = typeof employers.$inferSelect;
 export type InfoDw = typeof infoDw.$inferSelect;
+export type ProductRow = typeof products.$inferSelect;
+export type OrderRow = typeof orders.$inferSelect;

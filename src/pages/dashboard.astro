@@ -76,7 +76,7 @@ const filterTabs = [
         </header>
         <DashboardNav active="dashboard" user={user} />
 
-        <div class="panel">
+        <div class="panel admin-products-panel">
           <div class="dash-list-head">
             <h2>Lowongan yang sudah dibuat</h2>
           </div>
@@ -105,42 +105,87 @@ const filterTabs = [
               </a>
             </div>
           ) : (
-            <div class="dash-list">
-              {jobs.map((job) => (
-                <div class="dash-item" data-status={normalizeStatus(job.status)}>
-                  <img class="dash-thumb" src={jobImageSrc(job)} alt={job.title} width="96" height="54" loading="lazy" />
-                  <div class="dash-item-main">
-                    <strong><a class="dash-item-title" href={`/info-dw-preview/${job.slug}`}>{job.title}</a></strong>
-                    <span>{job.employerName} · {job.area} · {job.workDate}</span>
-                  </div>
-                  <div class="dash-item-meta">
-                    <span class="dash-rate">Rp{Number(job.rate).toLocaleString('id-ID')} / hari</span>
-                    <span class={normalizeStatus(job.status) === 'active' ? 'badge badge-verified' : 'badge badge-unverified'}>
-                      {statusLabel(job.status)}
-                    </span>
-                    {normalizeStatus(job.status) === 'rejected' && job.rejectionReason && (
-                      <button
-                        type="button"
-                        class="dash-reason-link"
-                        data-reason={job.rejectionReason}
-                        data-reason-title={job.title}
-                        data-reason-id={job.id}
-                      >
-                        Alasan penolakan
-                      </button>
-                    )}
-                    <a class="btn btn-outline dash-edit" href={`/dashboard/create?id=${job.id}`}>Edit</a>
-                    <button
-                      type="button"
-                      class="btn btn-danger-outline dash-delete"
-                      data-delete-id={job.id}
-                      data-delete-title={job.title}
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              ))}
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-products-table admin-info-table">
+                <thead>
+                  <tr>
+                    <th>Info DW</th>
+                    <th>Usaha</th>
+                    <th>Dilihat</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jobs.map((job) => (
+                    <tr class="admin-item" data-status={normalizeStatus(job.status)}>
+                      <td data-label="Info DW">
+                        <div class="admin-product-cell">
+                          <img class="admin-product-thumb" src={jobImageSrc(job)} alt={job.title} width="64" height="48" loading="lazy" />
+                          <a
+                            class="admin-product-link"
+                            href={`/info-dw-preview/${job.slug}`}
+                            title={job.title}
+                          >
+                            {job.title}
+                          </a>
+                        </div>
+                      </td>
+                      <td data-label="Usaha">
+                        <div class="admin-product-sub">
+                          <strong>{job.employerName}</strong>
+                          <span>{job.employerType}</span>
+                        </div>
+                      </td>
+                      <td data-label="Dilihat">
+                        <span class="admin-product-stats">
+                          <Icon name="eye" size={13} /> {job.viewCount ?? 0}
+                        </span>
+                      </td>
+                      <td data-label="Status">
+                        <span class={normalizeStatus(job.status) === 'active' ? 'badge badge-verified' : 'badge badge-unverified'}>
+                          {statusLabel(job.status)}
+                        </span>
+                      </td>
+                      <td data-label="Action">
+                        <div class="admin-action-form">
+                          {normalizeStatus(job.status) === 'rejected' && job.rejectionReason && (
+                            <button
+                              type="button"
+                              class="btn btn-outline admin-icon-btn"
+                              data-reason={job.rejectionReason}
+                              data-reason-title={job.title}
+                              data-reason-id={job.id}
+                              title="Lihat alasan penolakan"
+                              aria-label={`Lihat alasan penolakan ${job.title}`}
+                            >
+                              <Icon name="alert" size={15} />
+                            </button>
+                          )}
+                          <a
+                            class="btn btn-outline admin-icon-btn"
+                            href={`/dashboard/create?id=${job.id}`}
+                            title="Edit Info DW"
+                            aria-label={`Edit ${job.title}`}
+                          >
+                            <Icon name="edit" size={15} />
+                          </a>
+                          <button
+                            type="button"
+                            class="btn btn-danger-outline admin-icon-btn"
+                            data-delete-id={job.id}
+                            data-delete-title={job.title}
+                            title="Hapus Info DW"
+                            aria-label={`Hapus ${job.title}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
           <p class="dash-filter-empty" id="dash-filter-empty" hidden>Tidak ada lowongan untuk status ini.</p>
@@ -195,7 +240,7 @@ const filterTabs = [
     import { confirmModal } from '../lib/confirm-modal';
 
     const filterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.dash-filter'));
-    const dashItems = Array.from(document.querySelectorAll<HTMLElement>('.dash-item'));
+    const dashItems = Array.from(document.querySelectorAll<HTMLElement>('.admin-item'));
     const filterEmpty = document.querySelector<HTMLElement>('#dash-filter-empty');
     const applyFilter = (filter: string) => {
       let shown = 0;
@@ -231,7 +276,6 @@ const filterTabs = [
         });
         if (!ok) return;
         btn.disabled = true;
-        btn.textContent = 'Menghapus...';
         const body = new FormData();
         body.set('action', 'delete');
         body.set('id', id);
@@ -240,7 +284,6 @@ const filterTabs = [
           window.location.reload();
         } catch {
           btn.disabled = false;
-          btn.textContent = 'Hapus';
         }
       });
     });

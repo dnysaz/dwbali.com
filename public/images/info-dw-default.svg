@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0369a1"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#g)"/>
+  <circle cx="110" cy="90" r="150" fill="#fff" opacity=".08"/>
+  <circle cx="710" cy="520" r="180" fill="#fff" opacity=".07"/>
+  <circle cx="640" cy="110" r="52" fill="#fff" opacity=".12"/>
+
+  <g transform="translate(400 255)">
+    <!-- briefcase -->
+    <rect x="-150" y="-95" width="300" height="210" rx="24" fill="#fff"/>
+    <path d="M-48 -95 v-18 a18 18 0 0 1 18 -18 h60 a18 18 0 0 1 18 18 v18" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+    <rect x="-150" y="-22" width="300" height="18" fill="#e0f2fe"/>
+    <rect x="-26" y="-36" width="52" height="46" rx="10" fill="#0284c7"/>
+    <circle cx="-46" cy="-13" r="9" fill="#e0f2fe"/>
+    <circle cx="46" cy="-13" r="9" fill="#e0f2fe"/>
+
+    <!-- pin badge -->
+    <g transform="translate(76 -128)">
+      <circle r="52" fill="#f97316"/>
+      <path d="M0 -26c-13 0-23 10-23 23 0 17 23 35 23 35s23-18 23-35c0-13-10-23-23-23Z" fill="#fff"/>
+      <circle cy="-3" r="8" fill="#f97316"/>
+    </g>
+  </g>
+
+  <text x="400" y="494" text-anchor="middle" font-family="Arial, sans-serif" font-size="46" font-weight="700" fill="#fff" letter-spacing=".5">dwbali.com</text>
+  <text x="400" y="538" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="600" fill="#e0f2fe">Info daily worker di Bali</text>
+</svg>

@@ -36,20 +36,10 @@ if (!job) {
   Astro.response.status = 404;
 }
 
-const imageByCategory: Record<string, string> = {
-  Housekeeping: '/images/housekeeping.jpg',
-  'F&B': '/images/fb.jpg',
-  'Front Office': '/images/front-office.jpg',
-  Kitchen: '/images/kitchen.jpg',
-  Spa: '/images/spa.jpg',
-  Event: '/images/event.jpg',
-  Transport: '/images/transport.jpg',
-};
-
 const imageSrc = job
   ? job.imageKey
     ? `/api/image?key=${encodeURIComponent(job.imageKey)}`
-    : (job.category && imageByCategory[job.category]) || '/images/housekeeping.jpg'
+    : '/images/info-dw-default.svg'
   : '';
 
 const email = job?.email || user?.email || '';
@@ -145,7 +135,7 @@ const isActive = job ? normalizeStatus(job.status) === 'active' : false;
           <div class="safety-note">
             <Icon name="alert" size={16} />
             <span><strong>Tips aman:</strong> dwbali.com tidak pernah meminta biaya pendaftaran atau
-            deposit. Laporkan jika ada pihak yang meminta uang atas nama Info DW ini.</span>
+            deposit untuk Info DW. Laporkan jika ada pihak yang meminta uang atas nama Info DW ini.</span>
           </div>
         </main>
 

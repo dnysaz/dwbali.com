@@ -1,0 +1,82 @@
+---
+import Icon from './Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { siteContact, whatsappHref } from '../lib/contact';
+
+interface Section {
+  id: string;
+  heading: string;
+  html: string;
+}
+
+interface Props {
+  title: string;
+  description: string;
+  eyebrow: string;
+  heading: string;
+  lead: string;
+  price: string;
+  waMessage: string;
+  toc: { id: string; label: string }[];
+  sections: Section[];
+}
+
+const { title, description, eyebrow, heading, lead, price, waMessage, toc, sections } = Astro.props;
+const waLink = whatsappHref(waMessage);
+---
+
+<Layout title={title} description={description}>
+  <div class="container info-page">
+    <div class="breadcrumb">
+      <a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a>
+    </div>
+
+    <header class="info-hero">
+      <span class="eyebrow">{eyebrow}</span>
+      <h1>{heading}</h1>
+      <p class="info-lead">{lead}</p>
+      <div class="info-meta">
+        <span>Oleh Tim DWBali</span>
+        <span>{price}</span>
+        <span>Proses &amp; pembayaran via WhatsApp</span>
+      </div>
+    </header>
+
+    <div class="info-layout">
+      <nav class="info-toc" aria-label="Isi artikel">
+        <h2>Isi artikel</h2>
+        {toc.map((item) => <a href={`#${item.id}`}>{item.label}</a>)}
+      </nav>
+
+      <article class="info-body">
+        {sections.map((section) => (
+          <section class="info-section" id={section.id}>
+            <h2>{section.heading}</h2>
+            <div set:html={section.html} />
+          </section>
+        ))}
+
+        <div class="info-note">
+          <Icon name="chat" size={16} />
+          <span>
+            <strong>Konsultasi umum gratis.</strong> Biaya layanan menyesuaikan tingkat kesulitan
+            dokumen dan disepakati dulu sebelum dikerjakan. Semua proses dan pembayaran lewat
+            WhatsApp resmi dwbali.com.
+          </span>
+        </div>
+
+        <div class="info-cta">
+          <a href={waLink} class="btn btn-primary" target="_blank" rel="noopener noreferrer">
+            Chat via WhatsApp <Icon name="arrow" size={15} />
+          </a>
+          <a href="/kontak" class="btn btn-outline">Lihat Kontak Lain</a>
+        </div>
+
+        <p style="margin-top:18px;font-size:0.82rem;color:var(--muted);">
+          WhatsApp resmi: <a href={waLink} target="_blank" rel="noopener noreferrer">+{siteContact.whatsappNumber}</a>.
+          Layanan ini opsional dan tidak menjamin Anda mendapatkan pekerjaan.
+        </p>
+      </article>
+    </div>
+  </div>
+</Layout>

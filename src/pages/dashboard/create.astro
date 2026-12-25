@@ -324,13 +324,15 @@ const pageTitle = job ? 'Edit Info DW' : 'Buat Info DW';
                     {job?.imageKey ? (
                       <img src={`/api/image?key=${encodeURIComponent(job.imageKey)}`} alt="Thumbnail" />
                     ) : (
-                      <span class="thumb-empty">Belum ada gambar</span>
+                      <span class="thumb-default">
+                        <img src="/images/info-dw-default.svg" alt="Gambar default Info DW" />
+                      </span>
                     )}
                   </span>
                   <span class="thumb-overlay">Pilih Gambar</span>
                 </label>
                 <div class="thumb-info">
-                  <p class="avatar-hint">Gambar ini muncul di post Info DW. JPG, PNG, atau WebP.<br />Maks 512 KB, otomatis dikompres jadi WebP maks 96 KB.</p>
+                  <p class="avatar-hint">Gambar ini muncul di post Info DW. JPG, PNG, atau WebP. Maks 512 KB, otomatis dikompres jadi WebP maks 96 KB. Jika tidak upload, gambar default Info DW dipakai.</p>
                   <p class="avatar-status" id="thumb-status" role="status"></p>
                   <button type="button" class="btn btn-outline thumb-remove" id="thumb-remove" hidden={!job?.imageKey}>
                     Hapus gambar
@@ -567,11 +569,7 @@ const pageTitle = job ? 'Edit Info DW' : 'Buat Info DW';
       const savedKey = imageKeyInput.dataset.savedKey || '';
       imageKeyInput.value = '';
       saveToStorage();
-      thumbFrame.innerHTML = '';
-      const empty = document.createElement('span');
-      empty.className = 'thumb-empty';
-      empty.textContent = 'Belum ada gambar';
-      thumbFrame.appendChild(empty);
+      showThumb('/images/info-dw-default.svg');
       thumbRemoveBtn.hidden = true;
       // Gambar tersimpan di DB akan dihapus server saat form disimpan;
       // gambar hasil upload sementara langsung dibersihkan dari bucket.
@@ -579,7 +577,7 @@ const pageTitle = job ? 'Edit Info DW' : 'Buat Info DW';
         fetch(`/api/image?key=${encodeURIComponent(previousKey)}`, { method: 'DELETE' }).catch(() => {});
       }
       thumbStatus.className = 'avatar-status';
-      thumbStatus.textContent = 'Gambar akan dihapus dari bucket saat Info DW disimpan.';
+      thumbStatus.textContent = 'Gambar akan dihapus saat Info DW disimpan. Gambar default Info DW dipakai.';
     });
 
     function bindOther(selectId: string, fieldId: string, inputId: string) {

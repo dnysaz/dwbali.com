@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import { slugify, type Job } from '../data/jobs';
-import { categoryImage } from '../lib/jobs';
+import { DEFAULT_JOB_IMAGE } from '../lib/jobs';
 
 interface Props {
   job: Job;
@@ -9,7 +9,7 @@ interface Props {
 
 const { job } = Astro.props;
 
-const imageSrc = job.imageSrc || categoryImage(job.category);
+const imageSrc = job.imageSrc || DEFAULT_JOB_IMAGE;
 const detailHref = job.slug ? `/info-dw/${job.slug}` : `/info-dw/${slugify(job.title)}`;
 ---
 

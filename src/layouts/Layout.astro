@@ -110,6 +110,16 @@ const isAdmin = isAdminEmail(user?.email);
         </a>
         <nav class="nav-links">
           <a href="/semua-dw" class="nav-link-arrow">Cari Info DW <Icon name="arrow-up-right" size={14} /></a>
+          <a href="/produk">Produk Digital</a>
+          <details class="nav-dropdown">
+            <summary>Layanan</summary>
+            <div class="nav-dropdown-menu">
+              <a href="/layanan/review-cv">Review CV</a>
+              <a href="/layanan/buat-cv">Buat CV</a>
+              <a href="/layanan/review-cover-letter">Review Cover Letter</a>
+              <a href="/layanan/buat-cover-letter">Buat Cover Letter</a>
+            </div>
+          </details>
           {isAdmin && <a href="/admin" class="nav-link-admin">Admin</a>}
           {
             user ? (
@@ -124,6 +134,49 @@ const isAdmin = isAdminEmail(user?.email);
             )
           }
         </nav>
+        <details class="mobile-profile-menu" id="mobile-profile-menu">
+          <summary class="mobile-profile-btn" aria-label="Menu akun" title="Menu akun">
+            {user ? (
+              user.picture
+                ? <img src={user.picture} alt={`Foto profil ${userName}`} width="36" height="36" />
+                : <span class="mobile-profile-initial">{userInitial}</span>
+            ) : (
+              <span class="mobile-profile-icon"><Icon name="user" size={18} /></span>
+            )}
+          </summary>
+          <div class="mobile-profile-dropdown">
+            {user ? (
+              <div class="mobile-profile-head">
+                <strong>{userName}</strong>
+                <span>{user.email}</span>
+              </div>
+            ) : (
+              <div class="mobile-profile-head">
+                <strong>Belum login</strong>
+                <span>Masuk untuk mengelola Info DW.</span>
+              </div>
+            )}
+            {!user && (
+              <a class="mobile-profile-item mobile-profile-login" href="/api/auth/google?next=%2Fdashboard">
+                <Icon name="user" size={16} /> Masuk
+              </a>
+            )}
+            <a class="mobile-profile-item" href="/produk">
+              <Icon name="tag" size={16} /> Produk
+            </a>
+            <a class="mobile-profile-item" href="/#layanan">
+              <Icon name="file" size={16} /> Layanan
+            </a>
+            <a class="mobile-profile-item" href={user ? '/dashboard/create' : '/pasang-lowongan'}>
+              <Icon name="plus" size={16} /> Pasang
+            </a>
+            {user && (
+              <a class="mobile-profile-item mobile-profile-logout" href="/api/auth/logout">
+                <Icon name="logout" size={16} /> Logout
+              </a>
+            )}
+          </div>
+        </details>
       </div>
     </header>
 
@@ -161,6 +214,12 @@ const isAdmin = isAdminEmail(user?.email);
       update();
       window.addEventListener('scroll', update, { passive: true });
     })();
+
+    document.addEventListener('click', function (event) {
+      document.querySelectorAll('details.nav-dropdown[open], details.mobile-profile-menu[open]').forEach(function (menu) {
+        if (!menu.contains(event.target)) menu.removeAttribute('open');
+      });
+    });
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

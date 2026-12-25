@@ -1,0 +1,656 @@
+---
+export const prerender = false;
+
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { isAdminEmail } from '../../lib/admin';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { getAllProducts } from '../../lib/products';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/api/auth/google?next=%2Fadmin%2Fproduk');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+const reportCount = admin ? await getAdminReportCount() : 0;
+const products = admin ? await getAllProducts() : [];
+const saved = Astro.url.searchParams.get('saved') === '1';
+const deleted = Astro.url.searchParams.get('deleted') === '1';
+
+const formatPrice = (price: number) => (price === 0 ? 'Gratis' : `Rp${price.toLocaleString('id-ID')}`);
+
+// Gambar bawaan di public/images/products yang bisa dipakai ulang sebagai cover produk.
+const knownImages = [
+  { url: '/images/products/template-cv-premium.jpg', label: 'Template CV Premium' },
+  { url: '/images/products/template-cover-letter-premium.jpg', label: 'Template Cover Letter Premium' },
+  { url: '/images/products/paket-cv-cover-letter.svg', label: 'Paket CV + Cover Letter' },
+  { url: '/images/products/ebook-panduan-interview.svg', label: 'Ebook Panduan Interview' },
+  { url: '/images/products/panduan-melamar-kerja-hotel.jpg', label: 'Panduan Melamar Kerja Hotel' },
+  { url: '/images/products/checklist-lamaran-kerja.svg', label: 'Checklist Lamaran Kerja' },
+  { url: '/images/products/template-cv-gratis.svg', label: 'Template CV Simpel' },
+];
+const knownImageUrls = new Set(knownImages.map((item) => item.url));
+const existingImages = [
+  ...knownImages,
+  ...products
+    .map((product) => product.image)
+    .filter((url) => url.startsWith('/images/products/') && !knownImageUrls.has(url))
+    .map((url) => ({ url, label: 'Gambar produk' })),
+];
+
+const productsJson = JSON.stringify(products)
+  .replace(/</g, '\\u003c')
+  .replace(/>/g, '\\u003e')
+  .replace(/&/g, '\\u0026');
+---
+
+<Layout title={admin ? 'Produk — Admin | dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Kelola <em>Produk</em></h1>
+            <p class="dash-sub">Tambah, ubah, dan hapus produk digital yang tampil di halaman /produk. File produk disimpan di Google Drive lewat link.</p>
+          </div>
+        </header>
+        <AdminNav active="products" user={user} reportCount={reportCount} />
+
+        {saved && <div class="form-success" style="display:flex;" id="product-feedback">Produk berhasil disimpan.</div>}
+        {deleted && <div class="form-success" style="display:flex;" id="product-feedback">Produk berhasil dihapus.</div>}
+
+        <div class="panel admin-users-panel admin-products-panel">
+          <div class="dash-list-head admin-users-head">
+            <div>
+              <h2>Daftar Produk</h2>
+              <span class="dash-count" id="products-count">{products.length} total</span>
+            </div>
+            <button type="button" class="btn btn-primary" id="add-product-btn">
+              <Icon name="plus" size={15} /> Tambah Produk
+            </button>
+          </div>
+
+          {products.length === 0 ? (
+            <div class="dash-empty">
+              <p>Belum ada produk. Klik Tambah Produk untuk membuat produk pertama.</p>
+            </div>
+          ) : (
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-products-table">
+                <thead>
+                  <tr>
+                    <th>Produk</th>
+                    <th>Kategori</th>
+                    <th>Harga</th>
+                    <th>Label</th>
+                    <th>View / Download</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((product) => (
+                    <tr>
+                      <td data-label="Produk">
+                        <div class="admin-product-cell">
+                          <img class="admin-product-thumb" src={product.image} alt="" width="64" height="48" loading="lazy" />
+                          {product.status === 'active' ? (
+                            <a
+                              class="admin-product-link"
+                              href={`/produk/${product.slug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={product.title}
+                            >
+                              {product.title}
+                            </a>
+                          ) : (
+                            <strong class="admin-product-title" title={product.title}>{product.title}</strong>
+                          )}
+                        </div>
+                      </td>
+                      <td data-label="Kategori">{product.category}</td>
+                      <td data-label="Harga">
+                        <span class="admin-product-price">
+                          {formatPrice(product.price)}
+                          {product.originalPrice ? <s>{formatPrice(product.originalPrice)}</s> : null}
+                        </span>
+                      </td>
+                      <td data-label="Label">
+                        <div class="admin-product-badges">
+                          {product.status === 'draft' && <span class="badge admin-badge-draft">Draft</span>}
+                          {product.featured && <span class="badge badge-verified">Unggulan</span>}
+                          {product.badge && <span class="badge badge-unverified">{product.badge}</span>}
+                          {product.status !== 'draft' && !product.featured && !product.badge && <span class="admin-false-badge">—</span>}
+                        </div>
+                      </td>
+                      <td data-label="View / Download">
+                        <span class="admin-product-stats">
+                          <Icon name="eye" size={13} /> {product.viewCount}
+                          <span class="admin-product-stats-sep">/</span>
+                          <Icon name="download" size={13} /> {product.downloadCount}
+                        </span>
+                      </td>
+                      <td data-label="Action">
+                        <div class="admin-action-form">
+                          <button
+                            type="button"
+                            class="btn btn-outline admin-icon-btn"
+                            data-edit-id={product.id}
+                            title="Edit produk"
+                            aria-label={`Edit ${product.title}`}
+                          >
+                            <Icon name="edit" size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-danger-outline admin-icon-btn"
+                            data-delete-id={product.id}
+                            data-delete-title={product.title}
+                            title="Hapus produk"
+                            aria-label={`Hapus ${product.title}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <script type="application/json" id="admin-products-data" set:html={productsJson} />
+
+        <div class="modal-backdrop" id="product-modal" style="display:none;">
+          <div class="modal admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+            <div class="admin-detail-head">
+              <div>
+                <h3 id="product-modal-title">Tambah Produk</h3>
+                <p class="admin-detail-code">Isi data produk sesuai yang tampil di halaman katalog.</p>
+              </div>
+              <button type="button" class="admin-detail-close" id="product-modal-close" aria-label="Tutup">
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <form id="product-form" class="admin-product-form" novalidate>
+              <input type="hidden" id="pf-id" />
+              <input type="hidden" id="pf-rating" value="4" />
+              <input type="hidden" id="pf-review-count" value="0" />
+              <div class="admin-product-form-body">
+              <div class="field admin-product-full">
+                <label for="pf-title">Nama produk *</label>
+                <input id="pf-title" type="text" maxlength="180" required />
+                <small class="admin-field-hint">Slug URL dibuat otomatis dari nama produk.</small>
+              </div>
+
+              <div class="field">
+                <label for="pf-category">Kategori *</label>
+                <select id="pf-category" required>
+                  <option value="">Pilih kategori</option>
+                  <option value="Ebook">Ebook</option>
+                  <option value="Template">Template</option>
+                  <option value="File Panduan">File Panduan</option>
+                  <option value="Paket">Paket</option>
+                  <option value="Gratis">Gratis</option>
+                  <option value="__other">Lainnya (ketik manual)</option>
+                </select>
+                <input id="pf-category-other" type="text" maxlength="60" placeholder="Tulis kategori" hidden />
+              </div>
+
+              <div class="field admin-product-full">
+                <label for="pf-shortdesc">Deskripsi singkat *</label>
+                <input id="pf-shortdesc" type="text" maxlength="300" required />
+              </div>
+
+              <div class="field admin-product-full">
+                <label for="pf-description">Deskripsi produk *</label>
+                <textarea id="pf-description" rows="4" maxlength="5000" required></textarea>
+              </div>
+
+              <div class="field">
+                <label for="pf-price">Harga (Rp) *</label>
+                <input id="pf-price" type="number" min="0" step="1000" required />
+              </div>
+
+              <div class="field">
+                <label for="pf-original-price">Harga coret (opsional)</label>
+                <input id="pf-original-price" type="number" min="0" step="1000" />
+              </div>
+
+              <div class="field">
+                <label for="pf-format">Format *</label>
+                <input id="pf-format" type="text" maxlength="120" required placeholder="Microsoft Word + PDF" />
+              </div>
+
+              <div class="field">
+                <label for="pf-badge">Label / badge (opsional)</label>
+                <input id="pf-badge" type="text" maxlength="60" placeholder="Terlaris, Baru, Hemat, Gratis" />
+              </div>
+
+              <div class="field">
+                <label for="pf-icon">Ikon</label>
+                <select id="pf-icon">
+                  <option value="file">File</option>
+                  <option value="chat">Chat</option>
+                  <option value="check-circle">Check circle</option>
+                  <option value="shield">Shield</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="pf-download-url">Link Google Drive produk</label>
+                <input id="pf-download-url" type="url" maxlength="1000" placeholder="https://drive.google.com/..." />
+                <small class="admin-field-hint">File produk tidak disimpan di aplikasi. Paste link Google Drive di sini.</small>
+              </div>
+
+              <div class="field admin-product-full">
+                <label for="pf-features">Fitur produk (satu poin per baris)</label>
+                <textarea id="pf-features" rows="4" placeholder="Fitur pertama&#10;Fitur kedua"></textarea>
+              </div>
+
+              <div class="field admin-product-full">
+                <label for="pf-image-file">Gambar cover *</label>
+                <input type="hidden" id="pf-image" />
+                <div class="admin-product-image-row">
+                  <div class="admin-product-image-preview" id="pf-image-preview">
+                    <span>Belum ada gambar</span>
+                  </div>
+                  <div class="admin-product-image-actions">
+                    <input id="pf-image-file" type="file" accept="image/webp,image/jpeg,image/png" />
+                    <small class="admin-field-hint">Maksimal 512 KB. Gambar dikompres otomatis ke WebP (rasio 4:3).</small>
+                    <span id="pf-image-status" class="avatar-status"></span>
+                  </div>
+                </div>
+                <div class="admin-product-existing">
+                  <span class="admin-product-existing-label">Atau pakai gambar yang sudah ada:</span>
+                  <div class="admin-product-image-picker" id="pf-existing-images">
+                    {existingImages.map((img) => (
+                      <button
+                        type="button"
+                        class="admin-product-image-option"
+                        data-image-url={img.url}
+                        title={img.label}
+                        aria-label={`Pakai gambar ${img.label}`}
+                      >
+                        <img src={img.url} alt="" width="96" height="72" loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label class="admin-product-check admin-product-full">
+                <input id="pf-featured" type="checkbox" />
+                <span>Tampilkan sebagai produk unggulan di bagian atas /produk</span>
+              </label>
+
+              <div class="dash-error admin-product-full" id="product-form-error" style="display:none;"></div>
+              </div>
+
+              <div class="admin-product-actions">
+                <button type="button" class="btn btn-outline" id="product-cancel-btn">Batal</button>
+                <button type="submit" class="btn btn-outline" id="product-draft-btn" value="draft">Simpan Draft</button>
+                <button type="submit" class="btn btn-primary" id="product-save-btn" value="active">Simpan Produk</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    )
+  }
+</Layout>
+
+<script>
+  import { confirmModal } from '../../lib/confirm-modal';
+  import { compressProduct } from '../../lib/image';
+
+  interface ProductItem {
+    id: number;
+    slug: string;
+    title: string;
+    shortDesc: string;
+    description: string;
+    category: string;
+    price: number;
+    originalPrice?: number;
+    format: string;
+    features: string[];
+    badge?: string;
+    featured: boolean;
+    icon: string;
+    image: string;
+    rating: number;
+    reviewCount: number;
+    downloadUrl?: string;
+    viewCount?: number;
+    downloadCount?: number;
+    status?: string;
+  }
+
+  const dataEl = document.getElementById('admin-products-data');
+  const products: ProductItem[] = dataEl ? JSON.parse(dataEl.textContent || '[]') : [];
+
+  const modal = document.getElementById('product-modal') as HTMLDivElement;
+  const form = document.getElementById('product-form') as HTMLFormElement;
+  const modalTitle = document.getElementById('product-modal-title') as HTMLElement;
+  const feedback = document.getElementById('product-feedback');
+  const formError = document.getElementById('product-form-error') as HTMLElement;
+  const saveBtn = document.getElementById('product-save-btn') as HTMLButtonElement;
+  const draftBtn = document.getElementById('product-draft-btn') as HTMLButtonElement;
+
+  const field = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const idInput = field<HTMLInputElement>('pf-id');
+  const titleInput = field<HTMLInputElement>('pf-title');
+  const categoryInput = field<HTMLSelectElement>('pf-category');
+  const categoryOtherInput = field<HTMLInputElement>('pf-category-other');
+  const shortDescInput = field<HTMLInputElement>('pf-shortdesc');
+  const descriptionInput = field<HTMLTextAreaElement>('pf-description');
+  const priceInput = field<HTMLInputElement>('pf-price');
+  const originalPriceInput = field<HTMLInputElement>('pf-original-price');
+  const formatInput = field<HTMLInputElement>('pf-format');
+  const badgeInput = field<HTMLInputElement>('pf-badge');
+  const iconInput = field<HTMLSelectElement>('pf-icon');
+  const downloadUrlInput = field<HTMLInputElement>('pf-download-url');
+  const ratingInput = field<HTMLInputElement>('pf-rating');
+  const reviewCountInput = field<HTMLInputElement>('pf-review-count');
+  const featuresInput = field<HTMLTextAreaElement>('pf-features');
+  const featuredInput = field<HTMLInputElement>('pf-featured');
+  const imageInput = field<HTMLInputElement>('pf-image');
+  const imageFileInput = field<HTMLInputElement>('pf-image-file');
+  const imagePreview = field<HTMLDivElement>('pf-image-preview');
+  const imageStatus = field<HTMLSpanElement>('pf-image-status');
+  const existingImageButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('#pf-existing-images [data-image-url]')
+  );
+
+  let uploadedTempKey = '';
+  let uploadedTempUrl = '';
+
+  const PRESET_CATEGORIES = ['Ebook', 'Template', 'File Panduan', 'Paket', 'Gratis'];
+
+  function syncCategoryOther() {
+    const isOther = categoryInput.value === '__other';
+    categoryOtherInput.hidden = !isOther;
+    categoryOtherInput.required = isOther;
+    if (!isOther) categoryOtherInput.value = '';
+  }
+
+  categoryInput.addEventListener('change', () => {
+    syncCategoryOther();
+    if (categoryInput.value === '__other') categoryOtherInput.focus();
+  });
+
+  function showError(message: string) {
+    if (!formError) return;
+    formError.textContent = message;
+    formError.style.display = message ? 'block' : 'none';
+  }
+
+  function setPreview(url: string) {
+    imagePreview.innerHTML = '';
+    if (url) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = 'Pratinjau gambar produk';
+      imagePreview.appendChild(img);
+    } else {
+      const span = document.createElement('span');
+      span.textContent = 'Belum ada gambar';
+      imagePreview.appendChild(span);
+    }
+  }
+
+  function syncExistingSelection(url: string) {
+    existingImageButtons.forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.imageUrl === url);
+    });
+  }
+
+  function useExistingImage(url: string) {
+    if (uploadedTempKey && uploadedTempUrl && imageInput.value === uploadedTempUrl) {
+      fetch(`/api/image?key=${encodeURIComponent(uploadedTempKey)}`, { method: 'DELETE' }).catch(() => {});
+      uploadedTempKey = '';
+      uploadedTempUrl = '';
+    }
+    imageInput.value = url;
+    setPreview(url);
+    syncExistingSelection(url);
+    imageStatus.className = 'avatar-status';
+    imageStatus.textContent = '';
+  }
+
+  existingImageButtons.forEach((btn) => {
+    btn.addEventListener('click', () => useExistingImage(btn.dataset.imageUrl || ''));
+  });
+
+  async function cleanupTempImage() {
+    if (!uploadedTempKey || imageInput.value !== uploadedTempUrl) return;
+    try {
+      await fetch(`/api/image?key=${encodeURIComponent(uploadedTempKey)}`, { method: 'DELETE' });
+    } catch {
+      // Abaikan jika gambar sementara gagal dihapus.
+    }
+    uploadedTempKey = '';
+    uploadedTempUrl = '';
+  }
+
+  function closeModal() {
+    cleanupTempImage();
+    modal.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  function openModal(product?: ProductItem) {
+    uploadedTempKey = '';
+    uploadedTempUrl = '';
+    showError('');
+    imageStatus.className = 'avatar-status';
+    imageStatus.textContent = '';
+    imageFileInput.value = '';
+
+    if (product) {
+      modalTitle.textContent = 'Edit Produk';
+      idInput.value = String(product.id);
+      titleInput.value = product.title;
+      if (PRESET_CATEGORIES.includes(product.category)) {
+        categoryInput.value = product.category;
+        categoryOtherInput.value = '';
+      } else {
+        categoryInput.value = '__other';
+        categoryOtherInput.value = product.category;
+      }
+      shortDescInput.value = product.shortDesc;
+      descriptionInput.value = product.description;
+      priceInput.value = String(product.price);
+      originalPriceInput.value = product.originalPrice ? String(product.originalPrice) : '';
+      formatInput.value = product.format;
+      badgeInput.value = product.badge ?? '';
+      iconInput.value = product.icon || 'file';
+      downloadUrlInput.value = product.downloadUrl ?? '';
+      ratingInput.value = String(product.rating ?? 4);
+      reviewCountInput.value = String(product.reviewCount ?? 0);
+      featuresInput.value = product.features.join('\n');
+      featuredInput.checked = Boolean(product.featured);
+      syncCategoryOther();
+      imageInput.value = product.image;
+      setPreview(product.image);
+      syncExistingSelection(product.image);
+    } else {
+      modalTitle.textContent = 'Tambah Produk';
+      form.reset();
+      idInput.value = '';
+      iconInput.value = 'file';
+      ratingInput.value = '4';
+      reviewCountInput.value = '0';
+      categoryInput.value = '';
+      syncCategoryOther();
+      imageInput.value = '';
+      setPreview('');
+      syncExistingSelection('');
+    }
+
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    titleInput.focus();
+  }
+
+  document.getElementById('add-product-btn')?.addEventListener('click', () => openModal());
+  document.getElementById('product-modal-close')?.addEventListener('click', closeModal);
+  document.getElementById('product-cancel-btn')?.addEventListener('click', closeModal);
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) closeModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && modal.style.display !== 'none') closeModal();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-edit-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const product = products.find((item) => item.id === Number(btn.dataset.editId));
+      if (product) openModal(product);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-delete-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.deleteId);
+      const title = btn.dataset.deleteTitle || 'produk ini';
+      const ok = await confirmModal({
+        title: 'Hapus produk?',
+        message: `Hapus produk "${title}"? Tindakan ini permanen.`,
+        confirmText: 'Ya, hapus',
+        danger: true,
+      });
+      if (!ok) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/admin/products?id=${id}`, { method: 'DELETE' });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'Hapus produk gagal.');
+        window.location.href = '/admin/produk?deleted=1';
+      } catch (err) {
+        btn.disabled = false;
+        if (feedback) {
+          feedback.textContent = err instanceof Error ? err.message : 'Hapus produk gagal.';
+          feedback.style.display = 'flex';
+          feedback.style.background = '#fef2f2';
+          feedback.style.color = '#991b1b';
+        }
+      }
+    });
+  });
+
+  imageFileInput.addEventListener('change', async () => {
+    const file = imageFileInput.files?.[0];
+    if (!file) return;
+
+    imageStatus.className = 'avatar-status';
+    imageStatus.textContent = 'Memproses gambar...';
+    imageFileInput.disabled = true;
+
+    try {
+      const { blob, previewUrl } = await compressProduct(file);
+      setPreview(previewUrl);
+
+      imageStatus.textContent = 'Mengunggah...';
+      const uploadForm = new FormData();
+      uploadForm.append('file', blob, 'produk.webp');
+      const res = await fetch('/api/image?kind=product', { method: 'POST', body: uploadForm });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Upload gambar gagal.');
+
+      const previousKey = uploadedTempKey;
+      const previousUrl = uploadedTempUrl;
+      uploadedTempKey = result.key;
+      uploadedTempUrl = result.url;
+      imageInput.value = result.url;
+
+      if (previousKey && previousKey !== uploadedTempKey) {
+        fetch(`/api/image?key=${encodeURIComponent(previousKey)}`, { method: 'DELETE' }).catch(() => {});
+        void previousUrl;
+      }
+
+      syncExistingSelection('');
+      imageStatus.className = 'avatar-status ok';
+      imageStatus.textContent = `Gambar siap (${Math.max(1, Math.round(blob.size / 1024))} KB).`;
+    } catch (err) {
+      imageStatus.className = 'avatar-status err';
+      imageStatus.textContent = err instanceof Error ? err.message : 'Upload gambar gagal.';
+    } finally {
+      imageFileInput.disabled = false;
+      imageFileInput.value = '';
+    }
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showError('');
+
+    const id = Number(idInput.value || 0);
+    if (!imageInput.value) {
+      showError('Gambar cover wajib diunggah dulu.');
+      return;
+    }
+
+    const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
+    const status = submitter?.value === 'draft' ? 'draft' : 'active';
+
+    const payload = {
+      id: id || undefined,
+      status,
+      title: titleInput.value.trim(),
+      category: categoryInput.value === '__other' ? categoryOtherInput.value.trim() : categoryInput.value,
+      shortDesc: shortDescInput.value.trim(),
+      description: descriptionInput.value.trim(),
+      price: priceInput.value === '' ? NaN : Number(priceInput.value),
+      originalPrice: originalPriceInput.value === '' ? null : Number(originalPriceInput.value),
+      format: formatInput.value.trim(),
+      badge: badgeInput.value.trim(),
+      icon: iconInput.value,
+      downloadUrl: downloadUrlInput.value.trim(),
+      rating: ratingInput.value === '' ? 4 : Number(ratingInput.value),
+      reviewCount: reviewCountInput.value === '' ? 0 : Number(reviewCountInput.value),
+      features: featuresInput.value.split('\n').map((line) => line.trim()).filter(Boolean),
+      featured: featuredInput.checked,
+      image: imageInput.value,
+    };
+
+    saveBtn.disabled = true;
+    draftBtn.disabled = true;
+    const activeBtn = submitter ?? saveBtn;
+    activeBtn.textContent = 'Menyimpan...';
+    try {
+      const res = await fetch('/api/admin/products', {
+        method: id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Simpan produk gagal.');
+      uploadedTempKey = '';
+      uploadedTempUrl = '';
+      window.location.href = '/admin/produk?saved=1';
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Simpan produk gagal.');
+      saveBtn.disabled = false;
+      draftBtn.disabled = false;
+      saveBtn.textContent = 'Simpan Produk';
+      draftBtn.textContent = 'Simpan Draft';
+    }
+  });
+</script>

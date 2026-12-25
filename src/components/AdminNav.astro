@@ -2,7 +2,7 @@
 import Icon from './Icon.astro';
 
 interface Props {
-  active: 'dashboard' | 'info-dw' | 'reports' | 'users' | 'profile';
+  active: 'dashboard' | 'info-dw' | 'products' | 'reports' | 'users' | 'profile';
   user: { name: string; email: string; picture: string | null };
   reportCount?: number;
 }
@@ -40,6 +40,7 @@ const { active, user, reportCount = 0 } = Astro.props;
   <nav class="dash-tabs" aria-label="Menu admin">
     <a href="/admin" class={active === 'dashboard' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'dashboard' ? 'page' : undefined}>Dasbor Admin</a>
     <a href="/admin/info-dw" class={active === 'info-dw' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'info-dw' ? 'page' : undefined}>Info DW</a>
+    <a href="/admin/produk" class={active === 'products' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'products' ? 'page' : undefined}>Produk</a>
     <a href="/admin/laporan" class={active === 'reports' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'reports' ? 'page' : undefined}>
       Laporan{reportCount > 0 ? <span class="admin-report-badge">{reportCount}</span> : ''}
     </a>

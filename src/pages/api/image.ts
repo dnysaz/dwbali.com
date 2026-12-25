@@ -4,9 +4,12 @@ import { deleteObject, getObject, putObject } from '../../lib/storage';
 import { isValidImageBytes, safeImageContentType } from '../../lib/validate';
 import {
   avatarObjectKey,
+  imageKeyFromUrl,
   isJobImageKey,
+  isProductImageKey,
   jobKeyOwnerHash,
   newJobImageKey,
+  newProductImageKey,
   ownerHash,
 } from '../../lib/image-keys';
 import { db } from '../../db/client';
@@ -37,6 +40,13 @@ export async function removeJobImage(key: string | null | undefined): Promise<vo
 
 export async function removeAvatar(email: string): Promise<void> {
   await deleteObject(await avatarObjectKey(email));
+}
+
+// Hapus gambar cover produk dari bucket berdasarkan URL yang tersimpan di DB.
+export async function removeProductImage(url: string | null | undefined): Promise<void> {
+  const key = imageKeyFromUrl(url);
+  if (!key || !isProductImageKey(key)) return;
+  await deleteObject(key);
 }
 
 // Hapus semua gambar milik akun (avatar + gambar semua Info DW) dari bucket.
@@ -102,6 +112,13 @@ export async function POST({ request, cookies }: { request: Request; cookies: an
       return json({ ok: true, kind: 'avatar', key, url: `/api/image?kind=avatar&v=${stamp}`, size: bytes.byteLength });
     }
 
+    if (kind === 'product') {
+      if (!isAdminEmail(email)) return json({ error: 'Tidak diizinkan.' }, 403);
+      const key = newProductImageKey();
+      await putObject(key, bytes, file.type);
+      return json({ ok: true, kind: 'product', key, url: `/api/image?key=${encodeURIComponent(key)}`, size: bytes.byteLength });
+    }
+
     if (kind !== 'job') {
       return json({ error: 'Jenis upload tidak valid.' }, 400);
     }
@@ -147,6 +164,18 @@ export async function GET({ request, cookies }: { request: Request; cookies: any
         headers: {
           'Content-Type': safeImageContentType(res.headers.get('content-type')),
           'Cache-Control': 'private, max-age=3600',
+        },
+      });
+    }
+
+    if (isProductImageKey(key)) {
+      const res = await getObject(key);
+      if (!res.ok) return new Response('Gambar tidak ditemukan', { status: 404 });
+      const buffer = await res.arrayBuffer();
+      return new Response(buffer, {
+        headers: {
+          'Content-Type': safeImageContentType(res.headers.get('content-type')),
+          'Cache-Control': 'public, max-age=86400',
         },
       });
     }
@@ -203,6 +232,12 @@ export async function DELETE({ request, cookies }: { request: Request; cookies: 
     if (kind === 'avatar') {
       await removeAvatar(email);
       await db.update(users).set({ picture: 'none' }).where(eq(users.email, email));
+      return json({ ok: true });
+    }
+
+    if (isProductImageKey(key)) {
+      if (!isAdminEmail(email)) return json({ error: 'Tidak diizinkan.' }, 403);
+      await removeProductImage(`/api/image?key=${encodeURIComponent(key)}`);
       return json({ ok: true });
     }
 

@@ -1,7 +1,7 @@
 ---
 export const prerender = false;
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import ContactModal from '../../components/ContactModal.astro';
 import FloatingContact from '../../components/FloatingContact.astro';
 import GoogleIcon from '../../components/GoogleIcon.astro';
@@ -24,6 +24,16 @@ const [row] = slug
 
 if (!row) {
   return Astro.redirect('/semua-dw');
+}
+
+// Hitung jumlah dilihat untuk Info DW aktif.
+try {
+  await db
+    .update(infoDw)
+    .set({ viewCount: sql`${infoDw.viewCount} + 1` })
+    .where(eq(infoDw.id, row.id));
+} catch {
+  // Jangan gagalkan halaman jika pencatatan view gagal.
 }
 
 const sessionCookie = Astro.cookies.get('dwbali_session')?.value;
@@ -181,7 +191,7 @@ const jobJsonLd = [
         <div class="safety-note">
           <Icon name="alert" size={16} />
           <span><strong>Tips aman:</strong> dwbali.com tidak pernah meminta biaya pendaftaran atau
-          deposit. <button type="button" class="report-link" id="open-report-modal">Laporkan Info DW ini</button> jika ada pihak yang meminta uang atau info ini tidak sesuai.</span>
+          deposit untuk Info DW. <button type="button" class="report-link" id="open-report-modal">Laporkan Info DW ini</button> jika ada pihak yang meminta uang atau info ini tidak sesuai.</span>
         </div>
       </main>
 
