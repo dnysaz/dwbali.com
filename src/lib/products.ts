@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { products, type ProductRow } from '../db/schema';
+import { productEvents, products, type ProductRow } from '../db/schema';
 
 export interface Product {
   id: number;
@@ -62,8 +62,15 @@ export async function getProducts(): Promise<Product[]> {
 
 // Semua produk termasuk draft untuk halaman admin.
 export async function getAllProducts(): Promise<Product[]> {
-  const rows = await db.select().from(products).orderBy(asc(products.id));
-  return rows.map(mapProduct);
+  const rows = await db
+    .select()
+    .from(products)
+    .orderBy(asc(products.id));
+  return rows.map((row) => ({
+    ...mapProduct(row),
+    viewCount: row.viewCount,
+    downloadCount: row.downloadCount,
+  }));
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
@@ -80,11 +87,23 @@ export async function incrementProductView(id: number): Promise<void> {
     .update(products)
     .set({ viewCount: sql`${products.viewCount} + 1` })
     .where(eq(products.id, id));
+  try {
+    await db.insert(productEvents).values({ productId: id, eventType: 'view' });
+  } catch {
+    // Logging event tidak boleh menggagalkan render halaman.
+  }
 }
 
 export async function incrementProductDownload(slug: string): Promise<void> {
-  await db
+  const [row] = await db
     .update(products)
     .set({ downloadCount: sql`${products.downloadCount} + 1` })
-    .where(and(eq(products.slug, slug), eq(products.status, 'active')));
+    .where(and(eq(products.slug, slug), eq(products.status, 'active')))
+    .returning({ id: products.id });
+  if (!row) return;
+  try {
+    await db.insert(productEvents).values({ productId: row.id, eventType: 'download' });
+  } catch {
+    // Logging event tidak boleh menggagalkan unduhan.
+  }
 }

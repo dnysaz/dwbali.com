@@ -5561,6 +5561,22 @@ body {
   background: var(--accent);
 }
 
+.admin-chart-legend .dot-products-orders {
+  background: #8b5cf6;
+}
+
+.admin-chart-legend .dot-products-downloads {
+  background: #f59e0b;
+}
+
+.admin-chart-legend .dot-products-paid {
+  background: #10b981;
+}
+
+.admin-chart-legend .dot-products-views {
+  background: #0284c7;
+}
+
 .admin-chart {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -5752,6 +5768,12 @@ body {
 .admin-stat.tone-navy::before { background: var(--primary-dark); }
 .admin-stat.tone-navy .admin-stat-icon { background: #e0f2fe; color: var(--primary-dark); }
 
+.admin-stat.tone-sky::before { background: #0284c7; }
+.admin-stat.tone-sky .admin-stat-icon { background: #e0f2fe; color: #0369a1; }
+
+.admin-stat.tone-gold::before { background: #d97706; }
+.admin-stat.tone-gold .admin-stat-icon { background: #fef3c7; color: #b45309; }
+
 @media (max-width: 900px) {
   .admin-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5792,6 +5814,13 @@ body {
   background: var(--primary-light);
   color: var(--primary);
 }
+.admin-stat.tone-green .admin-stat-icon { background: #dcfce7; color: #15803d; }
+.admin-stat.tone-orange .admin-stat-icon { background: #ffedd5; color: #c2410c; }
+.admin-stat.tone-red .admin-stat-icon { background: #fee2e2; color: #b91c1c; }
+.admin-stat.tone-gray .admin-stat-icon { background: #f1f5f9; color: #475569; }
+.admin-stat.tone-navy .admin-stat-icon { background: #e0f2fe; color: var(--primary-dark); }
+.admin-stat.tone-sky .admin-stat-icon { background: #e0f2fe; color: #0369a1; }
+.admin-stat.tone-gold .admin-stat-icon { background: #fef3c7; color: #b45309; }
 
 .admin-stat {
   box-shadow: none;
@@ -7565,6 +7594,17 @@ body {
 .admin-products-table td:last-child {
   white-space: nowrap;
 }
+
+.admin-num-blue,
+.admin-num-orange,
+.admin-num-green {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-num-blue { color: #0369a1; }
+.admin-num-orange { color: #c2410c; }
+.admin-num-green { color: #15803d; }
 
 .admin-products-table .admin-action-form {
   flex-wrap: nowrap;

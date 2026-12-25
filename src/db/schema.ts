@@ -127,6 +127,15 @@ export const products = pgTable('products', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// Event view/download produk per kejadian agar grafik admin bisa menampilkan tren harian.
+export const productEvents = pgTable('product_events', {
+  id: serial('id').primaryKey(),
+  productId: integer('product_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  // 'view' | 'download'
+  eventType: varchar('event_type', { length: 20 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 // Pembelian produk digital. Pembayaran hanya lewat QRIS Midtrans.
 export const orders = pgTable('orders', {
   id: serial('id').primaryKey(),
@@ -152,3 +161,4 @@ export type Employer = typeof employers.$inferSelect;
 export type InfoDw = typeof infoDw.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
+export type ProductEventRow = typeof productEvents.$inferSelect;
