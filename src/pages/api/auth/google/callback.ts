@@ -3,6 +3,41 @@ import { safeRedirectPath } from '../../../../lib/auth';
 import { isAdminEmail } from '../../../../lib/admin';
 import { verifyOAuthState } from '../../../../lib/oauth-state';
 
+function htmlRedirect(location: string, cookie: string): Response {
+  // HTML bridge (bukan 302 langsung) agar navigasi balik tetap same-origin
+  // dan lebih stabil saat login dimulai dari PWA (Android CCT / iOS standalone).
+  // Coba juga arahkan window PWA yang sudah ada via Service Worker message.
+  const safe = JSON.stringify(location);
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex"/>
+<title>Masuk...</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a}
+.box{text-align:center;padding:24px}p{color:#64748b;margin:.5rem 0 0}a{color:#0284c7}</style>
+</head><body><div class="box"><p>Login berhasil. Mengalihkan...</p><p><a id="go" href=${safe}>Lanjutkan</a></p></div>
+<script>
+(function(){
+  var target=${safe};
+  function go(){ location.replace(target); }
+  try{
+    if('serviceWorker' in navigator && navigator.serviceWorker.controller){
+      navigator.serviceWorker.controller.postMessage({type:'AUTH_REDIRECT',target:target});
+    }
+  }catch(e){}
+  // Beri waktu singkat agar SW bisa memfokuskan window PWA yang ada.
+  setTimeout(go, 350);
+})();
+</script></body></html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Set-Cookie': cookie,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
 export async function GET({ url, cookies }: { url: URL; cookies: any }) {
   const clientId = import.meta.env.GOOGLE_CLIENT_ID ?? '';
   const clientSecret = import.meta.env.GOOGLE_CLIENT_SECRET ?? '';
@@ -78,13 +113,7 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
 
     if (existing?.status === 'suspended') {
       cookies.delete('dwbali_oauth_next', { path: '/' });
-      return new Response(null, {
-        status: 302,
-        headers: {
-          'Location': siteUrl + '/akun-suspend',
-          'Set-Cookie': clearSessionCookie(),
-        },
-      });
+      return htmlRedirect(siteUrl + '/akun-suspend', clearSessionCookie());
     }
 
     if (!existing) {
@@ -109,13 +138,8 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
       location = target.toString();
     }
 
-    return new Response(null, {
-      status: 302,
-      headers: {
-        'Location': location,
-        'Set-Cookie': sessionCookie(token),
-      },
-    });
+    // HTML bridge agar context PWA tetap terjaga setelah OAuth redirect.
+    return htmlRedirect(location, sessionCookie(token));
   } catch (err) {
     console.error('Auth gagal', err);
     return new Response('Auth gagal', { status: 500 });
