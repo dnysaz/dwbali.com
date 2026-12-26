@@ -7,7 +7,7 @@ import GoogleIcon from '../components/GoogleIcon.astro';
 import Icon from '../components/Icon.astro';
 import Layout from '../layouts/Layout.astro';
 import { db } from '../db/client';
-import { infoDw } from '../db/schema';
+import { infoDw, reports } from '../db/schema';
 import { getDashboardUser } from '../lib/user';
 import { jobImageSrc, normalizeStatus, statusLabel } from '../lib/jobs';
 import { removeJobImage } from './api/image';
@@ -25,6 +25,8 @@ if (user && Astro.request.method === 'POST') {
         .where(and(eq(infoDw.id, id), eq(infoDw.ownerEmail, user.email)))
         .limit(1);
       if (target) {
+        // Lepaskan referensi laporan agar snapshot tetap tersimpan dan FK tidak gagal.
+        await db.update(reports).set({ infoDwId: null }).where(eq(reports.infoDwId, target.id));
         await db.delete(infoDw).where(eq(infoDw.id, target.id));
         if (target.imageKey) {
           try {

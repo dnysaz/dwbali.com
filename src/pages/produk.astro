@@ -14,7 +14,8 @@ const withPrice = products.map((product) => ({
 }));
 
 const featured = withPrice.find((product) => product.featured);
-const catalogProducts = withPrice.filter((product) => !product.featured);
+// Hanya satu produk yang tampil sebagai unggulan; produk unggulan lain tetap masuk katalog.
+const catalogProducts = withPrice.filter((product) => product.slug !== featured?.slug);
 ---
 
 <Layout

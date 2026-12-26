@@ -5,7 +5,7 @@ import { eq, inArray } from 'drizzle-orm';
 import DashboardNav from '../../components/DashboardNav.astro';
 import Layout from '../../layouts/Layout.astro';
 import { db } from '../../db/client';
-import { infoDw, reports, users } from '../../db/schema';
+import { infoDw, orders, reports, users } from '../../db/schema';
 import { clearSessionCookie } from '../../lib/auth';
 import { removeAccountImages } from '../api/image';
 import { getDashboardUser } from '../../lib/user';
@@ -36,6 +36,8 @@ if (Astro.request.method === 'POST') {
         await db.delete(reports).where(inArray(reports.infoDwId, jobIds));
       }
       await db.delete(infoDw).where(eq(infoDw.ownerEmail, user.email));
+      // Hapus riwayat pembelian agar data akun tidak muncul lagi jika email yang sama login ulang.
+      await db.delete(orders).where(eq(orders.userEmail, user.email));
       await db.delete(users).where(eq(users.email, user.email));
 
       return new Response(null, {

@@ -34,13 +34,9 @@ export async function getDashboardUser(cookieValue?: string): Promise<DashboardU
   if (!session) return null;
 
   let [row] = await db.select().from(users).where(eq(users.email, session.email)).limit(1);
-  if (row?.status === 'suspended') return null;
-  if (!row) {
-    [row] = await db
-      .insert(users)
-      .values({ email: session.email, name: session.name ?? null, picture: session.picture ?? null })
-      .returning();
-  } else if ((!row.name && session.name) || (!row.picture && session.picture)) {
+  // Akun yang sudah dihapus atau di-suspend tidak boleh hidup lagi dari token lama.
+  if (!row || row.status === 'suspended') return null;
+  if ((!row.name && session.name) || (!row.picture && session.picture)) {
     const updates: { name?: string; picture?: string } = {};
     if (!row.name && session.name) updates.name = session.name;
     if (!row.picture && session.picture) updates.picture = session.picture;

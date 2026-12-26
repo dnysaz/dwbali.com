@@ -72,7 +72,9 @@ const email = row.email || '';
 const areaHref = `/location/${slugify(job.area)}`;
 const mapsQuery = encodeURIComponent(`${job.area}, Bali`);
 const mapsEmbed = `https://www.google.com/maps?q=${mapsQuery}&output=embed`;
-const mapsLink = row.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+const mapsLink = /^https?:\/\//i.test(row.mapsUrl || '')
+  ? row.mapsUrl
+  : `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 const mailSubject = encodeURIComponent(`Info DW: ${job.title} (${job.area})`);
 const waText = encodeURIComponent(
   `Halo ${job.employer}, saya tertarik dengan Info DW "${job.title}" (${job.date}) di dwbali.com. Apakah masih tersedia? Terima kasih.`
@@ -255,16 +257,16 @@ const jobJsonLd = [
   <FloatingContact
     email={email}
     mailSubject={mailSubject}
-    whatsapp={job.whatsapp}
-    waText={waText}
+    whatsapp={session ? job.whatsapp : ''}
+    waText={session ? waText : ''}
     loginGate={!session}
   />
 
   <ContactModal
     email={email}
     mailSubject={mailSubject}
-    whatsapp={job.whatsapp}
-    waText={waText}
+    whatsapp={session ? job.whatsapp : ''}
+    waText={session ? waText : ''}
     employer={job.employer}
   />
 

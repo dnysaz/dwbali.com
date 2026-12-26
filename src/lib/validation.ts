@@ -23,7 +23,7 @@ export const jobPublishSchema = z
     date: requiredText('Tanggal mulai', 60),
     dateEnd: optionalText(60),
     shift: requiredText('Jam kerja', 60),
-    rate: z.coerce.number().finite().positive('Rate per hari harus berupa angka lebih dari 0.'),
+    rate: z.coerce.number().positive('Rate per hari harus berupa angka lebih dari 0.'),
     quota: z.coerce.number().int().min(1, 'Jumlah orang minimal 1.'),
     benefits: listField('Benefit'),
     requirements: listField('Persyaratan'),
@@ -44,7 +44,10 @@ export const jobDraftSchema = z.object({
   category: optionalText(60),
   area: optionalText(80),
   address: optionalText(500),
-  mapsUrl: optionalText(500),
+  mapsUrl: optionalText(500).refine(
+    (value) => !value || /^https?:\/\/\S+$/i.test(value),
+    'Link Google Maps harus diawali http:// atau https://.'
+  ),
   date: optionalText(60),
   dateEnd: optionalText(60),
   shift: optionalText(60),

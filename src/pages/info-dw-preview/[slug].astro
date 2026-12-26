@@ -46,7 +46,9 @@ const email = job?.email || user?.email || '';
 const areaHref = job ? `/location/${slugify(job.area)}` : '';
 const mapsQuery = job ? encodeURIComponent(`${job.area}, Bali`) : '';
 const mapsEmbed = `https://www.google.com/maps?q=${mapsQuery}&output=embed`;
-const mapsLink = job?.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+const mapsLink = /^https?:\/\//i.test(job?.mapsUrl || '')
+  ? (job?.mapsUrl || '')
+  : `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 const mailSubject = job ? encodeURIComponent(`Info DW: ${job.title} (${job.area})`) : '';
 const waText = job
   ? encodeURIComponent(

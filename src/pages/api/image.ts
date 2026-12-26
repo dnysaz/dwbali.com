@@ -86,6 +86,12 @@ export async function POST({ request, cookies }: { request: Request; cookies: an
 
   const kind = url.searchParams.get('kind') ?? 'job';
 
+  // Tolak lebih awal jika header ukuran sudah jelas melebihi batas upload.
+  const declaredLength = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_BYTES + 64 * 1024) {
+    return json({ error: 'Ukuran gambar maksimal 512 KB.' }, 413);
+  }
+
   try {
     const form = await request.formData();
     const file = form.get('file');

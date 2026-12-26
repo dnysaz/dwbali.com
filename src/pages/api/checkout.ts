@@ -60,6 +60,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
       .limit(1);
     if (
       existing &&
+      existing.amount === product.price &&
       existing.qrUrl &&
       existing.expiresAt &&
       existing.expiresAt.getTime() > Date.now() + 30_000

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import { infoDw, reports, users } from '../../db/schema';
@@ -34,7 +34,7 @@ export async function POST({ request, cookies }: { request: Request; cookies: an
   const [job] = await db
     .select({ id: infoDw.id, title: infoDw.title, slug: infoDw.slug })
     .from(infoDw)
-    .where(eq(infoDw.id, parsed.data.infoDwId))
+    .where(and(eq(infoDw.id, parsed.data.infoDwId), eq(infoDw.status, 'active')))
     .limit(1);
   if (!job) {
     return json({ error: 'Info DW tidak ditemukan.' }, 404);
