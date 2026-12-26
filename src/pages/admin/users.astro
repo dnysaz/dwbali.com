@@ -79,6 +79,11 @@ const jobCountByEmail = new Map(
 );
 
 const PAGE_SIZE = 50;
+const MAX_LIMIT = 2000;
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? String(PAGE_SIZE));
+const limit = Number.isFinite(rawLimit)
+  ? Math.min(MAX_LIMIT, Math.max(PAGE_SIZE, Math.round(rawLimit)))
+  : PAGE_SIZE;
 
 const formatDateTime = (value: Date | null) => {
   if (!value) return '-';
@@ -117,7 +122,10 @@ const userRows = rows
   // Admin selalu di paling atas; urutan lainnya mengikuti last login / terdaftar.
   .sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin));
 const adminCount = userRows.filter((row) => row.isAdmin).length;
-const initialCount = Math.min(PAGE_SIZE, userRows.length);
+const displayedRows = userRows.slice(0, limit);
+const hasMoreUsers = userRows.length > displayedRows.length && limit < MAX_LIMIT;
+const remainingCount = Math.min(PAGE_SIZE, userRows.length - displayedRows.length, MAX_LIMIT - displayedRows.length);
+const loadMoreHref = `/admin/users?limit=${Math.min(MAX_LIMIT, limit + PAGE_SIZE)}`;
 ---
 
 <Layout title={admin ? 'User — Admin | dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
@@ -174,8 +182,8 @@ const initialCount = Math.min(PAGE_SIZE, userRows.length);
                     </tr>
                   </thead>
                   <tbody id="users-tbody">
-                    {userRows.map((row, index) => (
-                      <tr class:list={['admin-user-row', row.isAdmin && 'is-admin', row.isSuspended && 'is-suspended']} hidden={index >= initialCount}>
+                    {displayedRows.map((row) => (
+                      <tr class:list={['admin-user-row', row.isAdmin && 'is-admin', row.isSuspended && 'is-suspended']}>
                         <td data-label="User">
                           <div class="admin-user-cell">
                             {row.avatar ? (
@@ -248,14 +256,18 @@ const initialCount = Math.min(PAGE_SIZE, userRows.length);
                 </table>
               </div>
 
-              {userRows.length > initialCount && (
-                <div class="admin-load-more">
-                  <button type="button" class="btn btn-outline" id="users-load-more">
-                    Tampilkan 50 user lagi
-                  </button>
-                  <span class="admin-load-info" id="users-load-info">Menampilkan {initialCount} dari {userRows.length} user</span>
-                </div>
-              )}
+              <div class="admin-load-more">
+                {hasMoreUsers && (
+                  <span id="users-load-more-wrap">
+                    <a href={loadMoreHref} id="users-load-more" class="btn btn-outline">
+                      Tampilkan {remainingCount} user lagi
+                    </a>
+                  </span>
+                )}
+                <span class="admin-load-info" id="users-load-info">
+                  Menampilkan {displayedRows.length} dari {userRows.length} user
+                </span>
+              </div>
             </>
           )}
         </div>
@@ -264,31 +276,16 @@ const initialCount = Math.min(PAGE_SIZE, userRows.length);
   }
 
   <script>
-    const PAGE_SIZE = 50;
-    const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('.admin-user-row'));
-    const loadMoreBtn = document.querySelector<HTMLButtonElement>('#users-load-more');
-    const loadInfo = document.querySelector<HTMLElement>('#users-load-info');
-    let shown = Math.min(PAGE_SIZE, rows.length);
+    import { setupLazyLoadMore } from '../../lib/loading';
 
-    const updateInfo = () => {
-      if (loadInfo) loadInfo.textContent = `Menampilkan ${shown} dari ${rows.length} user`;
-      if (loadMoreBtn) {
-        const remaining = rows.length - shown;
-        if (remaining <= 0) {
-          loadMoreBtn.hidden = true;
-        } else {
-          loadMoreBtn.hidden = false;
-          loadMoreBtn.textContent = `Tampilkan ${Math.min(PAGE_SIZE, remaining)} user lagi`;
-        }
-      }
-    };
-
-    updateInfo();
-    loadMoreBtn?.addEventListener('click', () => {
-      const next = Math.min(rows.length, shown + PAGE_SIZE);
-      for (let i = shown; i < next; i++) rows[i].hidden = false;
-      shown = next;
-      updateInfo();
+    setupLazyLoadMore({
+      container: '#users-tbody',
+      loadMore: '#users-load-more',
+      wrapper: '#users-load-more-wrap',
+      itemSelector: '.admin-user-row',
+      countSelector: '#users-load-info',
+      skeleton: 'table-row',
+      skeletonCount: 4,
     });
   </script>
 </Layout>

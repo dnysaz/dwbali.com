@@ -3487,6 +3487,17 @@ textarea {
   width: 100%;
 }
 
+.skeleton-row {
+  pointer-events: none;
+  user-select: none;
+}
+
+.skeleton-table-row {
+  height: 36px;
+  width: 100%;
+  border-radius: 8px;
+}
+
 /* Jobs view toggle */
 .jobs-bar-right {
   display: flex;

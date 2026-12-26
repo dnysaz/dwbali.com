@@ -1,7 +1,7 @@
 // Helper lazy loading bersama: muat batch berikutnya tanpa navigasi/scroll ke atas,
 // tampilkan skeleton di dalam daftar selama menunggu, lalu append item baru di bawah.
 
-export type SkeletonVariant = 'job';
+export type SkeletonVariant = 'job' | 'table-row';
 
 export interface LazyLoadOptions {
   /** Selector container daftar, mis. '#job-grid'. */
@@ -37,6 +37,11 @@ const SKELETON_HTML: Record<SkeletonVariant, string> = {
         <div class="skeleton skeleton-btn"></div>
       </div>
     </article>
+  `,
+  'table-row': `
+    <tr class="skeleton-row" aria-hidden="true">
+      <td colspan="6"><div class="skeleton skeleton-table-row"></div></td>
+    </tr>
   `,
 };
 
