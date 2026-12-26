@@ -7372,9 +7372,7 @@ body {
 }
 
 /* Tombol beli floating di halaman detail produk */
-body.has-buy-float {
-  padding-bottom: 92px;
-}
+
 
 .product-buy-float {
   position: fixed;
@@ -7450,6 +7448,12 @@ body.has-buy-float {
   .product-buy-float-btn {
     min-height: 46px;
     font-size: 0.9rem;
+  }
+}
+
+@media (min-width: 769px) {
+  .product-buy-float {
+    display: none;
   }
 }
 
