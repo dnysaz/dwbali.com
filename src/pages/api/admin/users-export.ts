@@ -4,6 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import { db } from '../../../db/client';
 import { infoDw, users } from '../../../db/schema';
 import { isAdminEmail } from '../../../lib/admin';
+import { logAdminAction } from '../../../lib/admin-audit';
 import { getActiveUserEmail } from '../../../lib/user';
 
 function escapeXml(value: string): string {
@@ -164,6 +165,7 @@ export const GET: APIRoute = async ({ cookies }) => {
   const bytes = buildXlsx(data);
   const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const date = new Date().toISOString().slice(0, 10);
+  await logAdminAction({ adminEmail: email, action: 'users.export', targetType: 'users', targetId: date, summary: `${data.length} akun diekspor` });
 
   return new Response(body, {
     headers: {

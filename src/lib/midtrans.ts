@@ -1,5 +1,8 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { envValue } from './env';
+import { verifyMidtransSignature } from './midtrans-signature';
+import { QRIS_PAYMENT_TTL_MINUTES } from './payment-status';
+
+const MIDTRANS_FETCH_TIMEOUT_MS = 8000;
 
 function envStr(key: string): string {
   return envValue(key);
@@ -59,6 +62,8 @@ export async function createQrisCharge(input: QrisChargeInput): Promise<QrisChar
       first_name: input.name.slice(0, 50) || 'Pelanggan',
       email: input.email,
     },
+    // Samakan expiry QRIS di Midtrans dengan hitungan mundur lokal.
+    expiry: { unit: 'minute', duration: QRIS_PAYMENT_TTL_MINUTES },
     qris: { acquirer: 'gopay' },
   };
 
@@ -72,6 +77,7 @@ export async function createQrisCharge(input: QrisChargeInput): Promise<QrisChar
         Authorization: authHeader(serverKey),
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(MIDTRANS_FETCH_TIMEOUT_MS),
     });
   } catch (err) {
     console.error('Midtrans charge gagal (jaringan)', err);
@@ -122,6 +128,7 @@ export async function getTransactionStatus(orderId: string): Promise<MidtransSta
   try {
     const res = await fetch(`${baseUrl}/v2/${encodeURIComponent(orderId)}/status`, {
       headers: { Accept: 'application/json', Authorization: authHeader(serverKey) },
+      signal: AbortSignal.timeout(MIDTRANS_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return { ok: false };
     const data = (await res.json().catch(() => ({}))) as {
@@ -147,26 +154,12 @@ export async function getTransactionStatus(orderId: string): Promise<MidtransSta
   }
 }
 
-// Verifikasi signature_key dari webhook Midtrans: SHA512(order_id + status_code + gross_amount + secret).
-// Terima Signature Secret Key (aturan terbaru) maupun Server Key (aturan lama) agar tetap kompatibel.
 export function verifyNotificationSignature(payload: {
   order_id?: string;
   status_code?: string;
   gross_amount?: string;
   signature_key?: string;
 }): boolean {
-  const secrets = [envStr('MIDTRANS_SIGNATURE_SECRET_KEY'), envStr('MIDTRANS_SERVER_KEY')].filter(Boolean);
-  if (secrets.length === 0) return false;
-  const { order_id = '', status_code = '', gross_amount = '', signature_key = '' } = payload;
-  if (!order_id || !status_code || !gross_amount || !signature_key) return false;
-
-  const provided = Buffer.from(signature_key.toLowerCase(), 'utf8');
-  for (const secret of secrets) {
-    const expected = createHash('sha512')
-      .update(`${order_id}${status_code}${gross_amount}${secret}`)
-      .digest('hex');
-    const a = Buffer.from(expected, 'utf8');
-    if (a.length === provided.length && timingSafeEqual(a, provided)) return true;
-  }
-  return false;
+  const secrets = [envStr('MIDTRANS_SIGNATURE_SECRET_KEY'), envStr('MIDTRANS_SERVER_KEY')];
+  return verifyMidtransSignature(payload, secrets);
 }

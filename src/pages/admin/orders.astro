@@ -1,0 +1,317 @@
+---
+export const prerender = false;
+
+import { and, count, desc, eq, sql } from 'drizzle-orm';
+import AdminNav from '../../components/AdminNav.astro';
+import ErrorContent from '../../components/ErrorContent.astro';
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { db } from '../../db/client';
+import { orders } from '../../db/schema';
+import { isAdminEmail } from '../../lib/admin';
+import { logAdminAction } from '../../lib/admin-audit';
+import { getAdminReportCount } from '../../lib/admin-reports';
+import { logError } from '../../lib/logger';
+import {
+  formatDateTime,
+  formatRupiah,
+  mapOrder,
+  reconcilePendingOrders,
+  statusLabel,
+  syncOrder,
+  type OrderStatus,
+} from '../../lib/orders';
+import { getDashboardUser } from '../../lib/user';
+
+const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
+if (!user) {
+  return Astro.redirect('/login?next=%2Fadmin%2Forders');
+}
+
+const admin = isAdminEmail(user.email);
+if (!admin) Astro.response.status = 404;
+
+const reportCount = admin ? await getAdminReportCount() : 0;
+
+const STATUS_FILTERS = ['all', 'pending', 'paid', 'expired', 'failed', 'refunded'] as const;
+type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+const rawStatus = Astro.url.searchParams.get('status') ?? 'all';
+const filter: StatusFilter = (STATUS_FILTERS as readonly string[]).includes(rawStatus)
+  ? (rawStatus as StatusFilter)
+  : 'all';
+
+if (admin && Astro.request.method === 'POST') {
+  const data = await Astro.request.formData();
+  const action = String(data.get('action') ?? '');
+  const orderId = String(data.get('orderId') ?? '').trim();
+
+  if (action === 'reconcile') {
+    const result = await reconcilePendingOrders(200);
+    await logAdminAction({
+      adminEmail: user.email,
+      action: 'orders.reconcile',
+      targetType: 'orders',
+      targetId: 'pending',
+      summary: JSON.stringify(result),
+    });
+    return Astro.redirect(
+      `/admin/orders?reconciled=1&checked=${result.checked}&updatedCount=${result.updated}&paidCount=${result.paid}&expiredCount=${result.expired}&errorCount=${result.errors}`,
+    );
+  }
+
+  if (orderId) {
+    const [row] = await db.select().from(orders).where(eq(orders.orderId, orderId)).limit(1);
+    if (!row) return Astro.redirect('/admin/orders?error=notfound');
+    let order = mapOrder(row);
+
+    if (action === 'sync') {
+      const before = order.status;
+      try {
+        order = await syncOrder(order, true);
+      } catch (err) {
+        logError('admin.order_sync_failed', { orderId, error: err instanceof Error ? err.message : String(err) });
+      }
+      if (order.status !== before) {
+        await logAdminAction({
+          adminEmail: user.email,
+          action: 'order.sync',
+          targetType: 'order',
+          targetId: order.orderId,
+          summary: `${before} -> ${order.status}`,
+        });
+        return Astro.redirect(`/admin/orders?updated=${order.status}`);
+      }
+      return Astro.redirect('/admin/orders?updated=unchanged');
+    }
+
+    if (action === 'refund') {
+      if (order.status !== 'paid') return Astro.redirect('/admin/orders?error=invalid');
+      const now = new Date();
+      const [refunded] = await db
+        .update(orders)
+        .set({ status: 'refunded', refundedAt: now, downloadExpiresAt: null, updatedAt: now })
+        .where(and(eq(orders.id, order.id), eq(orders.status, 'paid')))
+        .returning();
+      if (refunded) {
+        await logAdminAction({
+          adminEmail: user.email,
+          action: 'order.refund',
+          targetType: 'order',
+          targetId: order.orderId,
+          summary: `${order.productTitle} — ${formatRupiah(order.amount)}`,
+        });
+      }
+      return Astro.redirect('/admin/orders?updated=refunded');
+    }
+  }
+
+  return Astro.redirect('/admin/orders');
+}
+
+const countRows = admin
+  ? await db.select({ status: orders.status, total: count() }).from(orders).groupBy(orders.status)
+  : [];
+const countByStatus = new Map(countRows.map((row) => [row.status, Number(row.total)]));
+const totalOrders = countRows.reduce((acc, row) => acc + Number(row.total), 0);
+
+const revenueRows = admin
+  ? await db
+      .select({ total: sql<string>`coalesce(sum(${orders.amount}), 0)` })
+      .from(orders)
+      .where(eq(orders.status, 'paid'))
+  : [];
+const totalRevenue = Number(revenueRows[0]?.total ?? 0);
+
+const rows = admin
+  ? await db
+      .select()
+      .from(orders)
+      .where(filter === 'all' ? sql`true` : eq(orders.status, filter))
+      .orderBy(desc(orders.createdAt), desc(orders.id))
+      .limit(200)
+  : [];
+const orderRows = rows.map(mapOrder);
+
+const updatedCode = Astro.url.searchParams.get('updated') ?? '';
+const errorCode = Astro.url.searchParams.get('error') ?? '';
+const reconciled = Astro.url.searchParams.get('reconciled') === '1';
+const updatedText =
+  updatedCode === 'paid'
+    ? 'Pembayaran terverifikasi Lunas.'
+    : updatedCode === 'refunded'
+      ? 'Pesanan ditandai Refund / Chargeback dan masa unduh dicabut.'
+      : updatedCode === 'expired'
+        ? 'Pesanan ditandai kedaluwarsa.'
+        : updatedCode === 'failed'
+          ? 'Pesanan ditandai gagal.'
+          : updatedCode === 'unchanged'
+            ? 'Status di Midtrans tidak berubah.'
+            : '';
+const errorText =
+  errorCode === 'notfound'
+    ? 'Pesanan tidak ditemukan.'
+    : errorCode === 'invalid'
+      ? 'Aksi tidak valid untuk status pesanan ini.'
+      : '';
+const reconcileText = reconciled
+  ? `Rekonsiliasi selesai: ${Astro.url.searchParams.get('checked') ?? '0'} diperiksa, ${Astro.url.searchParams.get('updatedCount') ?? '0'} berubah, ${Astro.url.searchParams.get('paidCount') ?? '0'} lunas, ${Astro.url.searchParams.get('expiredCount') ?? '0'} kedaluwarsa, ${Astro.url.searchParams.get('errorCount') ?? '0'} error.`
+  : '';
+
+const filterLabel = (key: StatusFilter): string =>
+  key === 'all' ? 'Semua' : statusLabel(key as OrderStatus);
+const filterCount = (key: StatusFilter): number =>
+  key === 'all' ? totalOrders : (countByStatus.get(key) ?? 0);
+const badgeClass = (status: OrderStatus): string =>
+  status === 'paid' ? 'badge badge-verified' : status === 'pending' ? 'badge badge-unverified' : 'badge badge-expired';
+---
+
+<Layout title={admin ? 'Pesanan — Admin | dwbali.com' : '404 — Halaman tidak ditemukan | dwbali.com'} noindex>
+  {
+    !admin ? (
+      <ErrorContent
+        code="404"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang Anda cari tidak tersedia."
+      />
+    ) : (
+      <div class="container dash-page">
+        <header class="dash-hero">
+          <div>
+            <span class="eyebrow">Admin</span>
+            <h1 class="dash-title">Pesanan <em>Produk</em></h1>
+            <p class="dash-sub">Pantau transaksi QRIS, sinkronkan status dengan Midtrans, dan tandai refund/chargeback.</p>
+          </div>
+        </header>
+        <AdminNav active="orders" user={user} reportCount={reportCount} />
+
+        {updatedText && <div class="form-success" style="display:flex;">{updatedText}</div>}
+        {errorText && <div class="dash-error" style="margin-bottom:14px;">{errorText}</div>}
+        {reconcileText && <div class="form-success" style="display:flex;">{reconcileText}</div>}
+
+        <div class="dash-list-head">
+          <h2>Semua pesanan</h2>
+          <span class="dash-count"><Icon name="tag" size={13} /> {totalOrders} pesanan · Lunas {formatRupiah(totalRevenue)}</span>
+          <form method="post" action="/admin/orders">
+            <input type="hidden" name="action" value="reconcile" />
+            <button type="submit" class="btn btn-outline">
+              <Icon name="arrow" size={15} /> Sinkronkan Pending
+            </button>
+          </form>
+        </div>
+
+        <div class="dash-filters" role="tablist" aria-label="Filter status pesanan">
+          {STATUS_FILTERS.map((key) => (
+            <a
+              href={key === 'all' ? '/admin/orders' : `/admin/orders?status=${key}`}
+              class:list={['dash-filter', key === filter && 'active']}
+              style="text-decoration:none"
+              aria-current={key === filter ? 'page' : undefined}
+            >
+              {filterLabel(key)} <span class="dash-filter-count">{filterCount(key)}</span>
+            </a>
+          ))}
+        </div>
+
+        {orderRows.length === 0 ? (
+          <div class="dash-empty">
+            <p>Belum ada pesanan untuk filter ini.</p>
+          </div>
+        ) : (
+          <div class="panel admin-users-panel admin-products-panel">
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-products-table">
+                <thead>
+                  <tr>
+                    <th>Pesanan</th>
+                    <th>Pembeli</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Waktu</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orderRows.map((order) => (
+                    <tr class="admin-item">
+                      <td data-label="Pesanan">
+                        <div class="admin-product-sub">
+                          <a class="admin-product-link" href={`/produk/${order.productSlug}`}>{order.productTitle}</a>
+                          <span>{order.orderId}</span>
+                        </div>
+                      </td>
+                      <td data-label="Pembeli">
+                        <div class="admin-product-sub">
+                          <strong>{order.userEmail}</strong>
+                          <span>{order.transactionId ? `Trx ${order.transactionId}` : 'Belum ada transaction_id'}</span>
+                        </div>
+                      </td>
+                      <td data-label="Total">
+                        <strong>{formatRupiah(order.amount)}</strong>
+                      </td>
+                      <td data-label="Status">
+                        <span class={badgeClass(order.status)}>{statusLabel(order.status)}</span>
+                      </td>
+                      <td data-label="Waktu">
+                        <div class="admin-product-sub">
+                          <span>Dibuat {formatDateTime(order.createdAt)}</span>
+                          {order.paidAt && <span>Lunas {formatDateTime(order.paidAt)}</span>}
+                          {order.refundedAt && <span>Refund {formatDateTime(order.refundedAt)}</span>}
+                          {order.expiresAt && order.status === 'pending' && <span>Batas {formatDateTime(order.expiresAt)}</span>}
+                        </div>
+                      </td>
+                      <td data-label="Aksi">
+                        <div class="admin-action-form" style="display:flex;gap:6px;flex-wrap:wrap;">
+                          <form method="post" action="/admin/orders" style="display:inline-flex;">
+                            <input type="hidden" name="action" value="sync" />
+                            <input type="hidden" name="orderId" value={order.orderId} />
+                            <button
+                              type="submit"
+                              class="btn btn-outline admin-icon-btn"
+                              title="Sinkronkan status dengan Midtrans"
+                              aria-label={`Sinkronkan ${order.orderId}`}
+                            >
+                              <Icon name="arrow" size={15} />
+                            </button>
+                          </form>
+                          {order.status === 'paid' && (
+                            <form
+                              method="post"
+                              action="/admin/orders"
+                              style="display:inline-flex;"
+                              data-confirm={`Tandai pesanan ${order.orderId} sebagai Refund / Chargeback? Link unduh akan langsung dicabut.`}
+                            >
+                              <input type="hidden" name="action" value="refund" />
+                              <input type="hidden" name="orderId" value={order.orderId} />
+                              <button
+                                type="submit"
+                                class="btn btn-danger-outline admin-icon-btn"
+                                title="Tandai Refund / Chargeback (lakukan refund di Midtrans dulu)"
+                                aria-label={`Tandai refund ${order.orderId}`}
+                              >
+                                <Icon name="alert" size={15} />
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  <script>
+    document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((form) => {
+      form.addEventListener('submit', (event) => {
+        const message = form.dataset.confirm || 'Lanjutkan tindakan ini?';
+        if (!window.confirm(message)) event.preventDefault();
+      });
+    });
+  </script>
+</Layout>

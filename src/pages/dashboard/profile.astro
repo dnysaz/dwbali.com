@@ -35,6 +35,11 @@ if (Astro.request.method === 'POST') {
       if (jobIds.length > 0) {
         await db.delete(reports).where(inArray(reports.infoDwId, jobIds));
       }
+      // Bersihkan identitas pelapor dari snapshot laporan yang dia kirim (privasi akun terhapus).
+      await db
+        .update(reports)
+        .set({ reporterEmail: null, reporterName: null, contact: null })
+        .where(eq(reports.reporterEmail, user.email));
       await db.delete(infoDw).where(eq(infoDw.ownerEmail, user.email));
       // Hapus riwayat pembelian agar data akun tidak muncul lagi jika email yang sama login ulang.
       await db.delete(orders).where(eq(orders.userEmail, user.email));

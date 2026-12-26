@@ -159,6 +159,7 @@ export async function GET({ url, cookies, request }: { url: URL; cookies: any; r
         redirect_uri: redirectUri,
         grant_type: 'authorization_code',
       }),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!tokenRes.ok) {
@@ -174,6 +175,7 @@ export async function GET({ url, cookies, request }: { url: URL; cookies: any; r
     // jangan mempercayai payload id_token yang hanya di-decode tanpa verifikasi tanda tangan.
     const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      signal: AbortSignal.timeout(8000),
     });
     if (!userRes.ok) {
       return new Response('Gagal memverifikasi akun Google', { status: 502 });
@@ -223,7 +225,7 @@ export async function GET({ url, cookies, request }: { url: URL; cookies: any; r
     }
     await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.email, email));
 
-    const token = await createSessionToken(email, { name, picture });
+    const token = await createSessionToken(email, { name, picture }, undefined, existing?.sessionVersion ?? 0);
 
     const next =
       safeRedirectPath(cookies.get('dwbali_oauth_next')?.value) ||

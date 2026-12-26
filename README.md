@@ -8,11 +8,13 @@ Portal informasi kerja harian (Daily Worker) hospitality di Bali. Pencari kerja 
 - Pencarian dan filter Info DW: kata kunci, area, posisi, urutan rate, tampilan list/grid.
 - Login dengan Google (OAuth 2.0 + state CSRF) dan sesi JWT HttpOnly.
 - Dashboard pengguna: buat/edit Info DW (form 3 langkah, draft, unggah thumbnail), profil, avatar, hapus akun.
-- Admin (`ADMIN_EMAIL`): dasbor statistik, moderasi Info DW (setujui/tolak dengan alasan/draft/hapus), laporan pengguna, daftar user (suspend/aktif), ekspor user ke Excel (XLSX), profil admin.
-- Keamanan: header keamanan, validasi origin/CSRF, rate limit global berbasis Postgres, validasi magic bytes gambar, proteksi sesi akun suspended, escaping JSON-LD.
+- Produk digital berbayar dengan pembayaran QRIS Midtrans: checkout idempoten (lock per user+produk), link unduh 24 jam, invoice PDF, webhook bertanda tangan, deteksi refund/chargeback, rekonsiliasi order pending otomatis.
+- Admin (`ADMIN_EMAIL`): dasbor statistik, moderasi Info DW (setujui/tolak dengan alasan/draft/hapus), laporan pengguna, daftar user (suspend/aktif), pesanan produk (sync/refund/rekonsiliasi), audit log aksi admin, ekspor user ke Excel (XLSX), profil admin.
+- Keamanan: header keamanan + CSP production, validasi origin/CSRF, rate limit global berbasis Postgres, validasi magic bytes gambar, proteksi sesi akun suspended/terhapus, pencabutan sesi server-side saat logout, state OAuth sekali pakai, escaping JSON-LD.
 - SEO: meta statis dan dinamis, canonical, Open Graph, Twitter Card, JSON-LD, `robots.txt`, sitemap otomatis, `llms.txt`.
 - PWA: manifest, service worker, halaman offline, navigasi bawah untuk mobile.
 - Laporan Info DW dari pengguna dengan snapshot iklan.
+- Operasional: health check `/api/health`, log JSON, alert webhook opsional, migrasi skema, backup/restore, cron maintenance (lihat [docs/RUNBOOK.md](docs/RUNBOOK.md)).
 
 ## Teknologi
 
@@ -49,7 +51,11 @@ Perintah lain:
 | `npm run dev` | Jalankan dev server di `http://localhost:4321` |
 | `npm run build` | Build produksi |
 | `npm run preview` | Preview hasil build |
-| `npm test` | Jalankan sanity test (`scripts/check.mjs`) |
+| `npm test` | Jalankan unit test (`scripts/check.mjs`) |
+| `npm run test:smoke -- http://localhost:4321` | Smoke test HTTP terhadap server berjalan |
+| `npm run migrate` | Migrasi kolom, tabel, dan index production hardening ke database |
+| `npm run backup` | Backup data database ke `backups/*.json` (portabel, lihat runbook) |
+| `npm run restore -- --file ...` | Restore backup ke database staging/baru (lihat runbook) |
 | `npm run seed` | Isi data contoh Info DW (butuh `DATABASE_URL`) |
 | `npm run setup:auth` | Buat tabel `auth_transfers` untuk login PWA iOS (opsional, otomatis juga dibuat saat login) |
 | `npx astro check` | Cek tipe TypeScript |
@@ -63,14 +69,19 @@ Salin dari `.env.example`. Jangan pernah commit file `.env` atau `.env.*` (hanya
 | `DATABASE_URL` | Connection string Postgres (Neon) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Kredensial Google OAuth |
 | `SESSION_SECRET` | Kunci penandatanganan JWT sesi |
-| `PUBLIC_SITE_URL` | URL situs produksi, mis. `https://dwbali.com` |
+| `PUBLIC_SITE_URL` | URL situs produksi, mis. `https://dwbali.com` (di-bake saat build) |
 | `ADMIN_EMAIL` | Email admin (boleh lebih dari satu, pisahkan dengan koma) |
+| `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION`, `MIDTRANS_SIGNATURE_SECRET_KEY` | Kredensial QRIS Midtrans (`true` untuk production, `false` untuk sandbox) |
 | `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Kredensial Neon Object Storage untuk unggah gambar |
-| `PUBLIC_INSTAGRAM_URL`, `PUBLIC_TIKTOK_URL`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_CONTACT_EMAIL` | Kontak CS di footer dan halaman kontak (opsional) |
+| `PUBLIC_INSTAGRAM_URL`, `PUBLIC_TIKTOK_URL`, `PUBLIC_WHATSAPP_NUMBER`, `PUBLIC_CONTACT_EMAIL` | Kontak CS di footer dan halaman kontak (di-bake saat build) |
+| `CRON_SECRET` | Token header `Authorization: Bearer` untuk `/api/cron/maintenance` |
+| `ALERT_WEBHOOK_URL` | Opsional: URL webhook untuk alert error kritikal |
+| `BACKUP_DIR`, `BACKUP_KEEP_DAYS` | Opsional: lokasi dan retensi backup lokal (default `backups/`, 14 hari) |
+| `RESTORE_DATABASE_URL` | Hanya untuk `scripts/restore.mjs` (database staging/baru) |
 
 ## Database
 
-Skema tabel ada di `src/db/schema.ts` (`users`, `info_dw`, `reports`, `rate_limits`, `employers`, `otp_codes`, `auth_transfers`). Tabel `auth_transfers` dipakai untuk transfer sesi login OAuth ke PWA standalone iOS (bisa dibuat otomatis saat login pertama, atau manual dengan `npm run setup:auth`).
+Skema tabel ada di `src/db/schema.ts` (`users`, `info_dw`, `reports`, `rate_limits`, `employers`, `otp_codes`, `products`, `product_events`, `orders`, `auth_transfers`, `oauth_states`, `checkout_locks`, `admin_audit_logs`). Jalankan `npm run migrate` setelah deploy untuk memastikan kolom baru (`users.session_version`, `orders.refunded_at`), tabel baru, dan index tersedia secara idempoten.
 
 ```sql
 CREATE TABLE IF NOT EXISTS auth_transfers (
@@ -114,13 +125,17 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 
 ## Deploy
 
-Build dengan `npm run build`, lalu jalankan server Node standalone:
+Build dengan `npm run build`, jalankan migrasi `npm run migrate`, lalu jalankan server Node standalone:
 
 ```sh
 node ./dist/server/entry.mjs
 ```
 
-Pastikan seluruh variabel lingkungan diatur sebelum build (variabel non-`PUBLIC_` dibaca saat build) dan `PUBLIC_SITE_URL` mengarah ke domain produksi.
+Atur seluruh variabel lingkungan sebelum build. Variabel `PUBLIC_*` (mis. `PUBLIC_SITE_URL`, kontak CS) **di-bake saat build** sehingga perubahan nilainya wajib rebuild, sedangkan kode server membaca env runtime terlebih dahulu untuk variabel non-publik (`envValue`).
+
+Jalankan cron maintenance ke `/api/cron/maintenance` dengan `CRON_SECRET`, daftarkan `/api/health` di uptime monitor, atur `ALERT_WEBHOOK_URL`, dan siapkan backup. Detail langkah deploy, cron, backup/restore, monitoring, serta penanganan insiden ada di [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+CI GitHub Actions (`.github/workflows/ci.yml`) menjalankan `npm test`, `npx astro check`, dan `npm run build` pada setiap push/PR ke `main`.
 
 ## Lisensi
 

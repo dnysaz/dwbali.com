@@ -3,6 +3,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../../../db/client';
 import { products } from '../../../db/schema';
 import { isAdminEmail } from '../../../lib/admin';
+import { logAdminAction } from '../../../lib/admin-audit';
 import { isValidDownloadTarget } from '../../../lib/download';
 import { imageKeyFromUrl, isProductImageKey } from '../../../lib/image-keys';
 import { getAllProducts, mapProduct } from '../../../lib/products';
@@ -180,7 +181,8 @@ export const GET: APIRoute = async ({ cookies }) => {
 };
 
 export const POST: APIRoute = async ({ cookies, request }) => {
-  if (!(await adminEmail(cookies))) return json({ error: 'Halaman tidak ditemukan' }, 404);
+  const admin = await adminEmail(cookies);
+  if (!admin) return json({ error: 'Halaman tidak ditemukan' }, 404);
 
   let body: Record<string, unknown>;
   try {
@@ -202,6 +204,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
 
   try {
     const [row] = await db.insert(products).values(data).returning();
+    await logAdminAction({ adminEmail: admin, action: 'product.create', targetType: 'product', targetId: row.id, summary: row.title });
     return json({ ok: true, product: mapProduct(row) }, 201);
   } catch (err) {
     console.error('Tambah produk gagal', err);
@@ -210,7 +213,8 @@ export const POST: APIRoute = async ({ cookies, request }) => {
 };
 
 export const PUT: APIRoute = async ({ cookies, request }) => {
-  if (!(await adminEmail(cookies))) return json({ error: 'Halaman tidak ditemukan' }, 404);
+  const admin = await adminEmail(cookies);
+  if (!admin) return json({ error: 'Halaman tidak ditemukan' }, 404);
 
   let body: Record<string, unknown>;
   try {
@@ -251,6 +255,7 @@ export const PUT: APIRoute = async ({ cookies, request }) => {
         // Abaikan jika gambar lama sudah tidak ada di bucket.
       }
     }
+    await logAdminAction({ adminEmail: admin, action: 'product.update', targetType: 'product', targetId: row.id, summary: row.title });
     return json({ ok: true, product: mapProduct(row) });
   } catch (err) {
     console.error('Ubah produk gagal', err);
@@ -259,7 +264,8 @@ export const PUT: APIRoute = async ({ cookies, request }) => {
 };
 
 export const DELETE: APIRoute = async ({ cookies, request, url }) => {
-  if (!(await adminEmail(cookies))) return json({ error: 'Halaman tidak ditemukan' }, 404);
+  const admin = await adminEmail(cookies);
+  if (!admin) return json({ error: 'Halaman tidak ditemukan' }, 404);
 
   let id = Number(url.searchParams.get('id') ?? 0);
   if (!id) {
@@ -282,6 +288,7 @@ export const DELETE: APIRoute = async ({ cookies, request, url }) => {
     } catch {
       // Abaikan jika gambar sudah tidak ada di bucket.
     }
+    await logAdminAction({ adminEmail: admin, action: 'product.delete', targetType: 'product', targetId: id, summary: existing.title });
     return json({ ok: true });
   } catch (err) {
     console.error('Hapus produk gagal', err);

@@ -28,7 +28,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
     if (serverKey && isMidtransHost) {
       headers.Authorization = 'Basic ' + Buffer.from(`${serverKey}:`).toString('base64');
     }
-    const res = await fetch(order.qrUrl, { headers });
+    const res = await fetch(order.qrUrl, { headers, signal: AbortSignal.timeout(8000) });
     if (!res.ok) return new Response('QR tidak tersedia', { status: 502 });
     const contentType = res.headers.get('content-type') || 'image/png';
     const buffer = await res.arrayBuffer();

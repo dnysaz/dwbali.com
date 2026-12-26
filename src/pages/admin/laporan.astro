@@ -9,6 +9,7 @@ import Layout from '../../layouts/Layout.astro';
 import { db } from '../../db/client';
 import { reports, infoDw } from '../../db/schema';
 import { isAdminEmail } from '../../lib/admin';
+import { logAdminAction } from '../../lib/admin-audit';
 import { getAdminReportCount } from '../../lib/admin-reports';
 import { getDashboardUser } from '../../lib/user';
 import { formatLongDate, normalizeStatus, statusLabel } from '../../lib/jobs';
@@ -80,6 +81,7 @@ if (admin && Astro.request.method === 'POST') {
       [eq(reports.infoDwId, infoDwId), eq(reports.status, 'pending')],
       (total) => total === 0
     );
+    await logAdminAction({ adminEmail: user.email, action: 'report.reject_and_resolve', targetType: 'info_dw', targetId: infoDwId, summary: `${target?.title ?? infoDwId} — ${reason}` });
     return Astro.redirect('/admin/laporan?status=pending&updated=rejected');
   }
 
@@ -97,6 +99,7 @@ if (admin && Astro.request.method === 'POST') {
       [eq(reports.infoDwId, infoDwId), eq(reports.status, 'pending')],
       (total) => total === 0
     );
+    await logAdminAction({ adminEmail: user.email, action: 'report.ignore', targetType: 'info_dw', targetId: infoDwId, summary: 'Laporan terkait diabaikan' });
     return Astro.redirect('/admin/laporan?status=pending&updated=ignored');
   }
 
@@ -114,6 +117,7 @@ if (admin && Astro.request.method === 'POST') {
       [eq(reports.id, reportId), eq(reports.status, 'resolved')],
       (total) => total === 1
     );
+    await logAdminAction({ adminEmail: user.email, action: 'report.dismiss', targetType: 'report', targetId: reportId, summary: 'Laporan diabaikan' });
     return Astro.redirect('/admin/laporan?status=pending&updated=dismissed');
   }
 

@@ -6,6 +6,7 @@ import {
   getOrderByOrderId,
   type PaymentNotification,
 } from '../../../lib/orders';
+import { alertCritical, logError, logWarn } from '../../../lib/logger';
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -20,6 +21,7 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     payload = await request.json();
   } catch {
+    logWarn('midtrans.webhook_invalid_json');
     return json({ error: 'Payload tidak valid.' }, 400);
   }
 
@@ -33,12 +35,18 @@ export const POST: APIRoute = async ({ request }) => {
       signature_key: payload.signature_key,
     })
   ) {
+    logWarn('midtrans.webhook_invalid_signature', { order_id: payload.order_id });
     return json({ error: 'Signature tidak valid.' }, 403);
   }
 
   const order = await getOrderByOrderId(payload.order_id ?? '');
   if (!order) return json({ ok: true, ignored: 'order tidak ditemukan' });
   if (!amountMatches(order, payload.gross_amount)) {
+    logWarn('midtrans.webhook_amount_mismatch', {
+      order_id: order.orderId,
+      expected: order.amount,
+      received: payload.gross_amount,
+    });
     return json({ error: 'Nominal tidak cocok.' }, 400);
   }
 
@@ -46,7 +54,15 @@ export const POST: APIRoute = async ({ request }) => {
     await applyPaymentUpdate(order, payload);
     return json({ ok: true });
   } catch (err) {
-    console.error('Update order dari notifikasi Midtrans gagal', err);
+    logError('midtrans.webhook_update_failed', {
+      order_id: order.orderId,
+      status: payload.transaction_status,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await alertCritical('midtrans.webhook_update_failed', {
+      order_id: order.orderId,
+      status: payload.transaction_status,
+    });
     return json({ error: 'Gagal menyimpan status.' }, 500);
   }
 };

@@ -9,6 +9,7 @@ import Layout from '../../layouts/Layout.astro';
 import { db } from '../../db/client';
 import { infoDw, reports } from '../../db/schema';
 import { isAdminEmail } from '../../lib/admin';
+import { logAdminAction } from '../../lib/admin-audit';
 import { getAdminReportCount } from '../../lib/admin-reports';
 import { formatLongDate, jobImageSrc, normalizeStatus, statusLabel } from '../../lib/jobs';
 import { removeJobImage } from '../api/image';
@@ -36,6 +37,7 @@ if (admin && Astro.request.method === 'POST') {
           .update(infoDw)
           .set({ status: 'active', rejectionReason: null, verifiedAt: new Date() })
           .where(eq(infoDw.id, id));
+        await logAdminAction({ adminEmail: user.email, action: 'job.approve', targetType: 'info_dw', targetId: id, summary: target.title });
       } else if (action === 'reject') {
         const reason = String(data.get('reason') ?? '').trim().slice(0, 500);
         if (!reason) {
@@ -55,10 +57,12 @@ if (admin && Astro.request.method === 'POST') {
               resolvedBy: user.email,
             })
             .where(and(eq(reports.infoDwId, id), eq(reports.status, 'pending')));
+          await logAdminAction({ adminEmail: user.email, action: 'job.reject', targetType: 'info_dw', targetId: id, summary: `${target.title} — ${reason}` });
           return Astro.redirect('/admin/info-dw');
         }
       } else if (action === 'draft') {
         await db.update(infoDw).set({ status: 'draft' }).where(eq(infoDw.id, id));
+        await logAdminAction({ adminEmail: user.email, action: 'job.draft', targetType: 'info_dw', targetId: id, summary: target.title });
       } else if (action === 'delete') {
         // Lepaskan referensi laporan agar snapshot tetap tersimpan saat iklan dihapus.
         await db.update(reports).set({ infoDwId: null }).where(eq(reports.infoDwId, id));
@@ -70,6 +74,7 @@ if (admin && Astro.request.method === 'POST') {
             // Abaikan jika gambar sudah tidak ada.
           }
         }
+        await logAdminAction({ adminEmail: user.email, action: 'job.delete', targetType: 'info_dw', targetId: id, summary: target.title });
       }
     }
   }

@@ -9,6 +9,7 @@ import Layout from '../../layouts/Layout.astro';
 import { db } from '../../db/client';
 import { users } from '../../db/schema';
 import { isAdminEmail } from '../../lib/admin';
+import { logAdminAction } from '../../lib/admin-audit';
 import { getAdminReportCount } from '../../lib/admin-reports';
 import { getDashboardUser } from '../../lib/user';
 
@@ -33,6 +34,7 @@ if (admin && Astro.request.method === 'POST') {
     error = 'Nama wajib diisi dan maksimal 160 karakter.';
   } else {
     await db.update(users).set({ name }).where(eq(users.email, user.email));
+    await logAdminAction({ adminEmail: user.email, action: 'admin.profile_update', targetType: 'user', targetId: user.email, summary: name });
     return Astro.redirect('/admin/profile?saved=1');
   }
 }
@@ -99,7 +101,9 @@ const currentName = error && formName ? formName : user.name;
             <div class="form-actions">
               <button class="btn btn-primary" type="submit">Simpan Perubahan</button>
               <a class="btn btn-outline" href="/dashboard/profile">Pengaturan Akun Lainnya</a>
-              <a class="btn btn-outline" href="/api/auth/logout">Keluar</a>
+              <form method="post" action="/api/auth/logout" style="display:inline-flex;">
+                <button type="submit" class="btn btn-outline">Keluar</button>
+              </form>
             </div>
           </form>
         </div>

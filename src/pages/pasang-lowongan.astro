@@ -1,7 +1,6 @@
 ---
-import { verifySessionToken } from '../lib/auth';
+import { getActiveUserEmail } from '../lib/user';
 
-const cookie = Astro.cookies.get('dwbali_session')?.value;
-const session = cookie ? await verifySessionToken(cookie) : null;
-return Astro.redirect(session ? '/dashboard/create' : '/dashboard');
+const activeEmail = await getActiveUserEmail(Astro.cookies.get('dwbali_session')?.value);
+return Astro.redirect(activeEmail ? '/dashboard/create' : '/dashboard');
 ---

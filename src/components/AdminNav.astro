@@ -2,7 +2,7 @@
 import Icon from './Icon.astro';
 
 interface Props {
-  active: 'dashboard' | 'info-dw' | 'products' | 'reports' | 'users' | 'profile';
+  active: 'dashboard' | 'info-dw' | 'products' | 'orders' | 'reports' | 'users' | 'audit' | 'profile';
   user: { name: string; email: string; picture: string | null };
   reportCount?: number;
 }
@@ -34,17 +34,21 @@ const { active, user, reportCount = 0 } = Astro.props;
         </span>
       </div>
     </div>
-    <a href="/api/auth/logout" class="dash-logout-link"><Icon name="logout" size={15} /> Keluar</a>
+    <form method="post" action="/api/auth/logout" class="dash-logout-form">
+      <button type="submit" class="dash-logout-link"><Icon name="logout" size={15} /> Keluar</button>
+    </form>
   </div>
 
   <nav class="dash-tabs" aria-label="Menu admin">
     <a href="/admin" class={active === 'dashboard' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'dashboard' ? 'page' : undefined}>Dasbor Admin</a>
     <a href="/admin/info-dw" class={active === 'info-dw' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'info-dw' ? 'page' : undefined}>Info DW</a>
     <a href="/admin/produk" class={active === 'products' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'products' ? 'page' : undefined}>Produk</a>
+    <a href="/admin/orders" class={active === 'orders' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'orders' ? 'page' : undefined}>Pesanan</a>
     <a href="/admin/laporan" class={active === 'reports' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'reports' ? 'page' : undefined}>
       Laporan{reportCount > 0 ? <span class="admin-report-badge">{reportCount}</span> : ''}
     </a>
     <a href="/admin/users" class={active === 'users' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'users' ? 'page' : undefined}>User</a>
+    <a href="/admin/audit" class={active === 'audit' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'audit' ? 'page' : undefined}>Audit</a>
     <a href="/admin/profile" class={active === 'profile' ? 'dash-tab active' : 'dash-tab'} aria-current={active === 'profile' ? 'page' : undefined}>Profil</a>
   </nav>
 </div>

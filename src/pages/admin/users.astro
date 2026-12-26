@@ -9,6 +9,7 @@ import Layout from '../../layouts/Layout.astro';
 import { db } from '../../db/client';
 import { infoDw, users } from '../../db/schema';
 import { isAdminEmail } from '../../lib/admin';
+import { logAdminAction } from '../../lib/admin-audit';
 import { getAdminReportCount } from '../../lib/admin-reports';
 import { getDashboardUser } from '../../lib/user';
 
@@ -36,6 +37,13 @@ if (admin && Astro.request.method === 'POST') {
         .update(users)
         .set({ status: action === 'suspend' ? 'suspended' : 'active' })
         .where(eq(users.id, userId));
+      await logAdminAction({
+        adminEmail: user.email,
+        action: action === 'suspend' ? 'user.suspend' : 'user.activate',
+        targetType: 'user',
+        targetId: userId,
+        summary: target.email,
+      });
       return Astro.redirect('/admin/users?updated=1');
     }
   }

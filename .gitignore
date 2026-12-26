@@ -24,6 +24,9 @@ pnpm-debug.log*
 # cloudflare worker config
 wrangler.toml
 
+# backup database lokal (pg_dump)
+backups/
+
 # macOS-specific files
 .DS_Store
 

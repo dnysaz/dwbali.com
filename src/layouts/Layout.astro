@@ -172,9 +172,11 @@ const isAdmin = isAdminEmail(user?.email);
               <Icon name="plus" size={16} /> Pasang
             </a>
             {user && (
-              <a class="mobile-profile-item mobile-profile-logout" href="/api/auth/logout">
-                <Icon name="logout" size={16} /> Logout
-              </a>
+              <form method="post" action="/api/auth/logout">
+                <button type="submit" class="mobile-profile-item mobile-profile-logout" style="width:100%;background:none;border:0;cursor:pointer;font:inherit;text-align:left;">
+                  <Icon name="logout" size={16} /> Logout
+                </button>
+              </form>
             )}
           </div>
         </details>

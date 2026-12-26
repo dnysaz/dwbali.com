@@ -8320,3 +8320,6 @@ body {
   width: 100%;
   height: 100%;
 }
+
+.dash-logout-form { display: inline-flex; margin: 0; }
+button.dash-logout-link { background: none; border: 0; cursor: pointer; font: inherit; }

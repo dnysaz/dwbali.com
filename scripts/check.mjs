@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -6,6 +7,22 @@ import { isValidImageBytes, safeImageContentType } from '../src/lib/validate.ts'
 import { checkRateLimit } from '../src/lib/rate-limit.ts';
 import { isValidDownloadTarget } from '../src/lib/download.ts';
 import { firstZodError, jobDraftSchema, jobPublishSchema } from '../src/lib/validation.ts';
+import {
+  amountMatchesValue,
+  canApplyStatus,
+  mapTransactionStatus,
+  normalizeOrderStatus,
+  orderStatusLabel,
+  parseMidtransTimestamp,
+} from '../src/lib/payment-status.ts';
+import { signSessionToken, verifySessionTokenWithSecret } from '../src/lib/session-token.ts';
+import {
+  signOAuthStateTokenWithSecret,
+  validLoginFlow,
+  verifyOAuthStateTokenWithSecret,
+} from '../src/lib/oauth-state-token.ts';
+import { verifyMidtransSignature } from '../src/lib/midtrans-signature.ts';
+import { safeRedirectPath } from '../src/lib/redirect.ts';
 
 const root = process.cwd();
 
@@ -58,6 +75,104 @@ test('validasi form Info DW', () => {
   const badDate = jobPublishSchema.safeParse({ ...base, dateEnd: '2026-12-20' });
   assert.equal(badDate.success, false);
   assert.match(firstZodError(badDate.error), /tanggal selesai/i);
+});
+
+test('status pembayaran Midtrans dipetakan dan divalidasi', () => {
+  assert.equal(mapTransactionStatus('settlement'), 'paid');
+  assert.equal(mapTransactionStatus('capture', 'accept'), 'paid');
+  assert.equal(mapTransactionStatus('capture', 'challenge'), 'pending');
+  assert.equal(mapTransactionStatus('capture', 'deny'), 'pending');
+  assert.equal(mapTransactionStatus('pending'), 'pending');
+  assert.equal(mapTransactionStatus('expire'), 'expired');
+  assert.equal(mapTransactionStatus('cancel'), 'failed');
+  assert.equal(mapTransactionStatus('deny'), 'failed');
+  assert.equal(mapTransactionStatus('failure'), 'failed');
+  assert.equal(mapTransactionStatus('refund'), 'refunded');
+  assert.equal(mapTransactionStatus('partial_refund'), 'refunded');
+  assert.equal(mapTransactionStatus('chargeback'), 'refunded');
+  assert.equal(mapTransactionStatus('chargeback_reversal'), 'paid');
+  assert.equal(mapTransactionStatus('tidak-dikenal'), null);
+
+  assert.equal(normalizeOrderStatus('paid'), 'paid');
+  assert.equal(normalizeOrderStatus('refunded'), 'refunded');
+  assert.equal(normalizeOrderStatus('lain'), 'pending');
+  assert.equal(orderStatusLabel('paid'), 'Lunas');
+  assert.equal(orderStatusLabel('refunded'), 'Refund / Chargeback');
+
+  assert.equal(amountMatchesValue(45000, '45000.00'), true);
+  assert.equal(amountMatchesValue(45000, '44000.00'), false);
+  assert.equal(amountMatchesValue(45000, ''), false);
+  assert.equal(amountMatchesValue(45000, null), false);
+  assert.equal(parseMidtransTimestamp('2026-12-26 08:10:18')?.toISOString(), '2026-12-26T01:10:18.000Z');
+  assert.equal(parseMidtransTimestamp('bukan tanggal'), null);
+
+  assert.equal(canApplyStatus('pending', 'paid'), true);
+  assert.equal(canApplyStatus('paid', 'refunded'), true);
+  assert.equal(canApplyStatus('pending', 'refunded'), false);
+  assert.equal(canApplyStatus('paid', 'expired'), false);
+  assert.equal(canApplyStatus('pending', 'pending'), false);
+});
+
+test('token sesi JWT ditandatangani, diverifikasi, dan kedaluwarsa', async () => {
+  const secret = 'unit-test-session-secret-32-characters-min';
+  const token = await signSessionToken(secret, 'user@example.com', { name: 'User', picture: 'data:image/png;base64,AA' }, 3600, 3);
+  const payload = await verifySessionTokenWithSecret(secret, token);
+  assert.equal(payload?.email, 'user@example.com');
+  assert.equal(payload?.name, 'User');
+  assert.equal(payload?.sv, 3);
+
+  assert.equal(await verifySessionTokenWithSecret('secret-lain-yang-cukup-panjang-untuk-uji', token), null);
+  assert.equal(await verifySessionTokenWithSecret(secret, `${token}x`), null);
+  assert.equal(await verifySessionTokenWithSecret(secret, ''), null);
+
+  const expired = await signSessionToken(secret, 'user@example.com', {}, -10, 0);
+  assert.equal(await verifySessionTokenWithSecret(secret, expired), null);
+});
+
+test('state OAuth ditandatangani dan tahan modifikasi', async () => {
+  const secret = 'unit-test-oauth-secret-32-characters-min';
+  const flow = 'abcdefghijklmnop1234';
+  const token = await signOAuthStateTokenWithSecret(secret, { nonce: 'nonce-1', next: '/dashboard', flow });
+  assert.ok(token);
+  const verified = await verifyOAuthStateTokenWithSecret(secret, token);
+  assert.equal(verified?.nonce, 'nonce-1');
+  assert.equal(verified?.next, '/dashboard');
+  assert.equal(verified?.flow, flow);
+
+  assert.equal(await verifyOAuthStateTokenWithSecret('secret-lain-yang-cukup-panjang-untuk-uji', token), null);
+  assert.equal(await verifyOAuthStateTokenWithSecret(secret, `${token}x`), null);
+  assert.equal(validLoginFlow('short'), null);
+  assert.equal(validLoginFlow(`${flow}!`), null);
+  assert.equal(validLoginFlow(flow), flow);
+});
+
+test('signature webhook Midtrans SHA512 tervalidasi', () => {
+  const secret = 'server-key-rahasia';
+  const payload = { order_id: 'DWB-TEST-1', status_code: '200', gross_amount: '45000.00' };
+  const signature = createHash('sha512')
+    .update(`${payload.order_id}${payload.status_code}${payload.gross_amount}${secret}`)
+    .digest('hex');
+  assert.equal(verifyMidtransSignature({ ...payload, signature_key: signature }, [secret]), true);
+  assert.equal(verifyMidtransSignature({ ...payload, signature_key: signature.toUpperCase() }, ['', secret]), true);
+  assert.equal(
+    verifyMidtransSignature({ ...payload, gross_amount: '1.00', signature_key: signature }, [secret]),
+    false,
+  );
+  assert.equal(verifyMidtransSignature({ ...payload, signature_key: signature }, ['salah']), false);
+  assert.equal(verifyMidtransSignature({ ...payload, signature_key: signature }, []), false);
+  assert.equal(verifyMidtransSignature({ ...payload, signature_key: '' }, [secret]), false);
+  assert.equal(verifyMidtransSignature({ ...payload, order_id: '', signature_key: signature }, [secret]), false);
+});
+
+test('redirect setelah login hanya path relatif same-origin', () => {
+  assert.equal(safeRedirectPath('/dashboard'), '/dashboard');
+  assert.equal(safeRedirectPath('/checkout/DWB-1?x=1'), '/checkout/DWB-1?x=1');
+  assert.equal(safeRedirectPath('//evil.example'), null);
+  assert.equal(safeRedirectPath('/\\evil.example'), null);
+  assert.equal(safeRedirectPath('https://evil.example'), null);
+  assert.equal(safeRedirectPath('javascript:alert(1)'), null);
+  assert.equal(safeRedirectPath('/dashboard\nSet-Cookie: x'), null);
+  assert.equal(safeRedirectPath(null), null);
 });
 
 test('target unduhan produk tervalidasi', () => {

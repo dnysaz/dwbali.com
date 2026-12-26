@@ -22,7 +22,9 @@ const { active, user } = Astro.props;
         <span>{user.email}</span>
       </div>
     </div>
-    <a href="/api/auth/logout" class="dash-logout-link"><Icon name="logout" size={15} /> Keluar</a>
+    <form method="post" action="/api/auth/logout" class="dash-logout-form">
+      <button type="submit" class="dash-logout-link"><Icon name="logout" size={15} /> Keluar</button>
+    </form>
   </div>
 
   <nav class="dash-tabs" aria-label="Menu dashboard">

@@ -60,6 +60,8 @@ export const users = pgTable('users', {
   picture: text('picture'),
   // 'active' | 'suspended' — akun suspend tidak bisa login / memakai fitur dashboard.
   status: varchar('status', { length: 20 }).default('active').notNull(),
+  // Dinaikkan saat logout agar JWT lama tidak bisa dipakai lagi.
+  sessionVersion: integer('session_version').default(0).notNull(),
   lastLoginAt: timestamp('last_login_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -145,13 +147,14 @@ export const orders = pgTable('orders', {
   productSlug: varchar('product_slug', { length: 180 }).notNull(),
   productTitle: varchar('product_title', { length: 180 }).notNull(),
   amount: integer('amount').notNull(),
-  // 'pending' | 'paid' | 'expired' | 'failed'
+  // 'pending' | 'paid' | 'expired' | 'failed' | 'refunded'
   status: varchar('status', { length: 20 }).default('pending').notNull(),
   paymentType: varchar('payment_type', { length: 20 }).default('qris').notNull(),
   transactionId: varchar('transaction_id', { length: 80 }),
   qrUrl: text('qr_url'),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   paidAt: timestamp('paid_at', { withTimezone: true }),
+  refundedAt: timestamp('refunded_at', { withTimezone: true }),
   downloadExpiresAt: timestamp('download_expires_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -165,6 +168,30 @@ export const authTransfers = pgTable('auth_transfers', {
   token: text('token').notNull(),
   next: varchar('next', { length: 500 }).default('').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// State OAuth sekali pakai. Nonce dihapus saat callback untuk mencegah replay/login CSRF.
+export const oauthStates = pgTable('oauth_states', {
+  nonce: varchar('nonce', { length: 64 }).primaryKey(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// Kunci singkat per (user, produk) agar dua request checkout bersamaan tidak membuat dua tagihan.
+export const checkoutLocks = pgTable('checkout_locks', {
+  key: varchar('key', { length: 220 }).primaryKey(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+// Jejak audit aksi admin (moderasi, user, produk, rekonsiliasi).
+export const adminAuditLogs = pgTable('admin_audit_logs', {
+  id: serial('id').primaryKey(),
+  adminEmail: varchar('admin_email', { length: 160 }).notNull(),
+  action: varchar('action', { length: 80 }).notNull(),
+  targetType: varchar('target_type', { length: 60 }),
+  targetId: varchar('target_id', { length: 120 }),
+  summary: text('summary'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

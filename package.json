@@ -14,6 +14,10 @@
     "seed:orders": "node scripts/setup-orders.mjs",
     "setup:auth": "node scripts/setup-auth-transfers.mjs",
     "test": "node --experimental-strip-types --test scripts/check.mjs",
+    "test:smoke": "node scripts/smoke.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
     "astro": "astro"
   },
   "dependencies": {

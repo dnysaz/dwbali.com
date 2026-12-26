@@ -24,7 +24,9 @@ import Layout from '../layouts/Layout.astro';
           Jika Anda merasa ini kesalahan, silakan hubungi admin dwbali.com.
         </p>
         <div class="form-actions error-actions">
-          <a class="btn btn-primary" href="/api/auth/logout"><Icon name="logout" size={16} /> Keluar &amp; Kembali ke Beranda</a>
+          <form method="post" action="/api/auth/logout" style="display:inline-flex;">
+            <button type="submit" class="btn btn-primary"><Icon name="logout" size={16} /> Keluar &amp; Kembali ke Beranda</button>
+          </form>
           <a class="btn btn-outline" href="/semua-dw">Cari Info DW</a>
         </div>
       </div>

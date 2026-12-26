@@ -67,6 +67,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     rateScope = 'auth-start';
     rateLimit = 60;
     rateWindow = 10 * MINUTE;
+  } else if (pathname === '/api/checkout/status' || pathname === '/api/checkout/qr') {
+    rateScope = 'checkout-poll';
+    rateLimit = 180;
+    rateWindow = 5 * MINUTE;
   }
   if (rateScope) {
     const result = await checkRateLimitGlobal(`${rateScope}:${ip}`, rateLimit, rateWindow);
@@ -119,7 +123,29 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   if (!headers.has('Content-Security-Policy')) {
-    headers.set('Content-Security-Policy', "frame-ancestors 'self'");
+    if (import.meta.env.DEV) {
+      headers.set('Content-Security-Policy', "frame-ancestors 'self'");
+    } else {
+      headers.set(
+        'Content-Security-Policy',
+        [
+          "default-src 'self'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "frame-ancestors 'self'",
+          "img-src 'self' data: blob: https:",
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+          "script-src 'self' 'unsafe-inline'",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+          "form-action 'self'",
+          "manifest-src 'self'",
+          "worker-src 'self'",
+          "media-src 'self'",
+          'upgrade-insecure-requests',
+        ].join('; '),
+      );
+    }
   }
 
   // Halaman dan API privat tidak boleh disimpan di cache browser/proxy.

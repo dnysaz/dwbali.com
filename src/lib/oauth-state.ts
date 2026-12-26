@@ -1,48 +1,67 @@
-import { SignJWT, jwtVerify } from 'jose';
+import { and, eq, gt, lt } from 'drizzle-orm';
+import { db } from '../db/client';
+import { oauthStates } from '../db/schema';
 import { envValue } from './env';
+import {
+  signOAuthStateTokenWithSecret,
+  validLoginFlow,
+  verifyOAuthStateTokenWithSecret,
+  type OAuthState,
+} from './oauth-state-token';
 
-function getSecret(): Uint8Array | null {
+export { validLoginFlow };
+export type { OAuthState };
+
+function getSecret(): string | null {
   const secret = envValue('SESSION_SECRET');
-  if (!secret) return null;
-  return new TextEncoder().encode(secret);
+  return secret || null;
 }
 
-export interface OAuthState {
-  nonce: string;
-  next: string | null;
-  flow: string | null;
-}
+const STATE_TTL_MS = 10 * 60 * 1000;
 
-export function validLoginFlow(value: string | null | undefined): string | null {
-  if (!value) return null;
-  return /^[A-Za-z0-9_-]{16,64}$/.test(value) ? value : null;
-}
-
-// State OAuth bertanda tangan: tetap bisa diverifikasi walau cookie hilang
-// (misalnya saat login dari PWA yang cookie jar-nya terpisah dari browser in-app).
-export async function createOAuthState(next: string | null, flow: string | null = null): Promise<string | null> {
+export async function signOAuthStateToken(payload: OAuthState): Promise<string | null> {
   const secret = getSecret();
   if (!secret) return null;
-  const nonce = crypto.randomUUID();
-  return new SignJWT({ purpose: 'oauth', nonce, next, flow })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime('10m')
-    .sign(secret);
+  return signOAuthStateTokenWithSecret(secret, payload);
 }
 
-export async function verifyOAuthState(state: string): Promise<OAuthState | null> {
+// Verifikasi tanda tangan/expiry saja (belum mengonsumsi nonce).
+export async function verifyOAuthStateToken(state: string): Promise<OAuthState | null> {
+  const secret = getSecret();
+  if (!secret) return null;
+  return verifyOAuthStateTokenWithSecret(secret, state);
+}
+
+// Buat state OAuth dan simpan nonce sekali pakai di database.
+export async function createOAuthState(next: string | null, flow: string | null = null): Promise<string | null> {
+  const nonce = crypto.randomUUID();
+  const token = await signOAuthStateToken({ nonce, next, flow });
+  if (!token) return null;
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + STATE_TTL_MS);
   try {
-    const secret = getSecret();
-    if (!secret || !state) return null;
-    const { payload } = await jwtVerify(state, secret, { algorithms: ['HS256'] });
-    if (payload.purpose !== 'oauth' || typeof payload.nonce !== 'string') return null;
-    return {
-      nonce: payload.nonce,
-      next: typeof payload.next === 'string' ? payload.next : null,
-      flow: validLoginFlow(typeof payload.flow === 'string' ? payload.flow : null),
-    };
-  } catch {
+    void db.delete(oauthStates).where(lt(oauthStates.expiresAt, now)).catch(() => {});
+    await db.insert(oauthStates).values({ nonce, expiresAt });
+    return token;
+  } catch (err) {
+    console.error('Simpan state OAuth gagal', err);
+    return null;
+  }
+}
+
+// Verifikasi sekaligus konsumsi nonce (atomik: DELETE ... RETURNING).
+// State yang sudah dipakai akan ditolak sehingga replay/login CSRF tidak mungkin.
+export async function verifyOAuthState(state: string): Promise<OAuthState | null> {
+  const verified = await verifyOAuthStateToken(state);
+  if (!verified) return null;
+  try {
+    const [row] = await db
+      .delete(oauthStates)
+      .where(and(eq(oauthStates.nonce, verified.nonce), gt(oauthStates.expiresAt, new Date())))
+      .returning({ nonce: oauthStates.nonce });
+    return row ? verified : null;
+  } catch (err) {
+    console.error('Verifikasi state OAuth gagal', err);
     return null;
   }
 }

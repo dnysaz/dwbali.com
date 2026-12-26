@@ -8,11 +8,11 @@ import GoogleIcon from '../../components/GoogleIcon.astro';
 import Icon from '../../components/Icon.astro';
 import Layout from '../../layouts/Layout.astro';
 import { db } from '../../db/client';
-import { infoDw, users } from '../../db/schema';
+import { infoDw } from '../../db/schema';
 import { slugify } from '../../data/jobs';
 import { formatLongDate, formatWorkDate, jobImageSrc } from '../../lib/jobs';
 import { resolveSiteUrl } from '../../lib/env';
-import { verifySessionToken } from '../../lib/auth';
+import { getDashboardUser } from '../../lib/user';
 
 const { slug } = Astro.params;
 const [row] = slug
@@ -37,17 +37,8 @@ try {
   // Jangan gagalkan halaman jika pencatatan view gagal.
 }
 
-const sessionCookie = Astro.cookies.get('dwbali_session')?.value;
-let session = sessionCookie ? await verifySessionToken(sessionCookie) : null;
-// Akun yang ditangguhkan tidak boleh dianggap login di halaman publik.
-if (session?.email) {
-  const [account] = await db
-    .select({ status: users.status })
-    .from(users)
-    .where(eq(users.email, session.email))
-    .limit(1);
-  if (!account || account.status === 'suspended') session = null;
-}
+// Akun terhapus/ditangguhkan/sesi dicabut tidak dianggap login di halaman publik.
+const session = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
 
 const job = {
   title: row.title,

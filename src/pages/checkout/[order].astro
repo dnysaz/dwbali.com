@@ -146,12 +146,18 @@ const qrSrc = order && order.status === 'pending' && order.qrUrl
       ) : (
         <div class="panel checkout-card checkout-result">
           <span class="checkout-icon failed"><Icon name="alert" size={30} /></span>
-          <span class="eyebrow">Pembayaran {order.status === 'expired' ? 'Kedaluwarsa' : 'Gagal'}</span>
-          <h1>Pesanan belum dibayar</h1>
+          <span class="eyebrow">
+            {order.status === 'refunded'
+              ? 'Refund / Chargeback'
+              : `Pembayaran ${order.status === 'expired' ? 'Kedaluwarsa' : 'Gagal'}`}
+          </span>
+          <h1>{order.status === 'refunded' ? 'Pesanan telah direfund' : 'Pesanan belum dibayar'}</h1>
           <p class="checkout-lead">
-            {order.status === 'expired'
-              ? 'Waktu pembayaran QRIS sudah habis. Silakan buat pesanan baru untuk membeli produk ini.'
-              : 'Pembayaran tidak berhasil. Silakan coba lagi dengan pesanan baru.'}
+            {order.status === 'refunded'
+              ? 'Pembayaran pesanan ini telah dikembalikan dan akses unduh produk sudah dicabut. Silakan hubungi admin bila ada pertanyaan.'
+              : order.status === 'expired'
+                ? 'Waktu pembayaran QRIS sudah habis. Silakan buat pesanan baru untuk membeli produk ini.'
+                : 'Pembayaran tidak berhasil. Silakan coba lagi dengan pesanan baru.'}
           </p>
           <div class="checkout-summary">
             <div><span>Produk</span><strong>{order.productTitle}</strong></div>

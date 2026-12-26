@@ -66,6 +66,7 @@ async function signedFetch(method: string, key: string, body?: Uint8Array, conte
     method,
     headers: { ...headers, authorization },
     body: body ? (body as BodyInit) : undefined,
+    signal: AbortSignal.timeout(8000),
   });
 }
 
