@@ -1,9 +1,10 @@
 import { safeRedirectPath } from '../../../lib/auth';
-import { createOAuthState } from '../../../lib/oauth-state';
+import { envValue, resolveSiteUrl } from '../../../lib/env';
+import { createOAuthState, validLoginFlow } from '../../../lib/oauth-state';
 
-export async function GET({ url, cookies }: { url: URL; cookies: any }) {
-  const clientId = import.meta.env.GOOGLE_CLIENT_ID ?? '';
-  const siteUrl = (import.meta.env.DEV ? url.origin : (import.meta.env.PUBLIC_SITE_URL || url.origin)).replace(/\/+$/, '');
+export async function GET({ url, cookies, request }: { url: URL; cookies: any; request: Request }) {
+  const clientId = envValue('GOOGLE_CLIENT_ID');
+  const siteUrl = resolveSiteUrl(url, request);
   const redirectUri = siteUrl + '/api/auth/google/callback';
 
   if (!clientId || !redirectUri) {
@@ -12,7 +13,8 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
 
   // State bertanda tangan untuk mencegah login CSRF dan tetap valid di PWA.
   const next = safeRedirectPath(url.searchParams.get('next'));
-  const state = await createOAuthState(next);
+  const flow = validLoginFlow(url.searchParams.get('flow'));
+  const state = await createOAuthState(next, flow);
   if (!state) {
     return new Response('OAuth belum dikonfigurasi', { status: 500 });
   }

@@ -1,10 +1,12 @@
 // Penyimpanan objek S3-compatible (Neon Object Storage) dengan tanda tangan AWS SigV4.
+import { envValue } from './env';
+
 const BUCKET = 'uploads';
 
-const endpoint = new URL(import.meta.env.AWS_ENDPOINT_URL_S3 ?? 'https://invalid.local');
-const region = import.meta.env.AWS_REGION ?? '';
-const accessKey = import.meta.env.AWS_ACCESS_KEY_ID ?? '';
-const secretKey = import.meta.env.AWS_SECRET_ACCESS_KEY ?? '';
+const endpoint = new URL(envValue('AWS_ENDPOINT_URL_S3') || 'https://invalid.local');
+const region = envValue('AWS_REGION');
+const accessKey = envValue('AWS_ACCESS_KEY_ID');
+const secretKey = envValue('AWS_SECRET_ACCESS_KEY');
 
 const encoder = new TextEncoder();
 

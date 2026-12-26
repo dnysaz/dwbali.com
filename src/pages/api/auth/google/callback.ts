@@ -1,31 +1,69 @@
-import { eq } from 'drizzle-orm';
+import { eq, lt, sql } from 'drizzle-orm';
 import { safeRedirectPath } from '../../../../lib/auth';
 import { isAdminEmail } from '../../../../lib/admin';
+import { envValue, resolveSiteUrl } from '../../../../lib/env';
 import { verifyOAuthState } from '../../../../lib/oauth-state';
 
-function htmlRedirect(location: string, cookie: string): Response {
-  // HTML bridge (bukan 302 langsung) agar navigasi balik tetap same-origin
-  // dan lebih stabil saat login dimulai dari PWA (Android CCT / iOS standalone).
-  // Coba juga arahkan window PWA yang sudah ada via Service Worker message.
-  const safe = JSON.stringify(location);
+function redirectResponse(location: string, cookie: string): Response {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+      'Set-Cookie': cookie,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+// Halaman penutup OAuth untuk login yang dimulai dari PWA standalone iOS.
+// Sengaja TIDAK redirect otomatis: callback berjalan di in-app browser iOS yang
+// punya cookie jar terpisah dari PWA. Pengguna kembali ke PWA (tombol Selesai),
+// lalu halaman PWA menukar sesi lewat /api/auth/transfer.
+function htmlReturnPage(
+  location: string,
+  cookie: string,
+  content: { title: string; message: string; hint: string; linkLabel: string },
+): Response {
+  const href = escapeHtml(location);
+  const safe = JSON.stringify(location)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
   const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="robots" content="noindex"/>
-<title>Masuk...</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a}
-.box{text-align:center;padding:24px}p{color:#64748b;margin:.5rem 0 0}a{color:#0284c7}</style>
-</head><body><div class="box"><p>Login berhasil. Mengalihkan...</p><p><a id="go" href=${safe}>Lanjutkan</a></p></div>
+<title>${escapeHtml(content.title)}</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;background:#f8fafc;color:#0f172a}
+.box{text-align:center;max-width:380px;padding:24px;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+h1{font-size:1.25rem;margin:0 0 8px}p{color:#475569;line-height:1.55;margin:.5rem 0 0}
+.hint{color:#0f172a;font-weight:500}a{color:#0284c7}</style>
+</head><body><div class="box"><h1>${escapeHtml(content.title)}</h1><p>${escapeHtml(content.message)}</p>
+<p class="hint">${escapeHtml(content.hint)}</p>
+<p><a href="${href}">${escapeHtml(content.linkLabel)}</a></p></div>
 <script>
 (function(){
   var target=${safe};
-  function go(){ location.replace(target); }
-  try{
-    if('serviceWorker' in navigator && navigator.serviceWorker.controller){
-      navigator.serviceWorker.controller.postMessage({type:'AUTH_REDIRECT',target:target});
-    }
-  }catch(e){}
-  // Beri waktu singkat agar SW bisa memfokuskan window PWA yang ada.
-  setTimeout(go, 350);
+  var standalone = false;
+  try {
+    standalone = window.navigator.standalone === true ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
+  } catch (e) {}
+  // Jika callback kebetulan tetap di dalam window PWA standalone, cookie sesi
+  // sudah tersimpan di konteks yang sama, jadi langsung lanjut.
+  if (standalone) {
+    setTimeout(function(){ location.replace(target); }, 150);
+    return;
+  }
+  // Coba tutup in-app browser agar langsung kembali ke PWA (jika diizinkan iOS).
+  setTimeout(function(){ try { window.close(); } catch (e) {} }, 500);
 })();
 </script></body></html>`;
   return new Response(html, {
@@ -38,10 +76,48 @@ function htmlRedirect(location: string, cookie: string): Response {
   });
 }
 
-export async function GET({ url, cookies }: { url: URL; cookies: any }) {
-  const clientId = import.meta.env.GOOGLE_CLIENT_ID ?? '';
-  const clientSecret = import.meta.env.GOOGLE_CLIENT_SECRET ?? '';
-  const siteUrl = (import.meta.env.DEV ? url.origin : (import.meta.env.PUBLIC_SITE_URL || url.origin)).replace(/\/+$/, '');
+async function saveTransfer(id: string, token: string, next: string): Promise<void> {
+  const { db } = await import('../../../../db/client');
+  const { authTransfers } = await import('../../../../db/schema');
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+  const write = async () => {
+    await db.delete(authTransfers).where(lt(authTransfers.expiresAt, now));
+    await db
+      .insert(authTransfers)
+      .values({ id, token, next, expiresAt })
+      .onConflictDoUpdate({
+        target: authTransfers.id,
+        set: { token, next, expiresAt },
+      });
+  };
+  try {
+    await write();
+  } catch {
+    // Tabel mungkin belum dibuat di database yang baru di-deploy: buat otomatis lalu coba lagi.
+    await db.execute(sql.raw(`CREATE TABLE IF NOT EXISTS auth_transfers (
+      id varchar(64) PRIMARY KEY,
+      token text NOT NULL,
+      next varchar(500) DEFAULT '' NOT NULL,
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz DEFAULT now() NOT NULL
+    )`));
+    await write();
+  }
+}
+
+function appendLoginParam(next: string | null, siteUrl: string): string {
+  if (!next) return '';
+  const target = new URL(next, siteUrl);
+  target.searchParams.set('login', '1');
+  target.hash = 'kontak';
+  return target.pathname + target.search + target.hash;
+}
+
+export async function GET({ url, cookies, request }: { url: URL; cookies: any; request: Request }) {
+  const clientId = envValue('GOOGLE_CLIENT_ID');
+  const clientSecret = envValue('GOOGLE_CLIENT_SECRET');
+  const siteUrl = resolveSiteUrl(url, request);
   const redirectUri = siteUrl + '/api/auth/google/callback';
 
   if (!clientId || !clientSecret || !redirectUri) {
@@ -57,6 +133,7 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
     return new Response('State OAuth tidak valid. Silakan ulangi login.', { status: 400 });
   }
 
+  const flow = verifiedState.flow;
   const code = url.searchParams.get('code');
   if (!code) {
     return new Response('Missing code', { status: 400 });
@@ -113,7 +190,21 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
 
     if (existing?.status === 'suspended') {
       cookies.delete('dwbali_oauth_next', { path: '/' });
-      return htmlRedirect(siteUrl + '/akun-suspend', clearSessionCookie());
+      const suspendedPath = '/akun-suspend';
+      if (flow) {
+        try {
+          await saveTransfer(flow, '', suspendedPath);
+        } catch (err) {
+          console.error('Gagal menyimpan transfer sesi (suspend)', err);
+        }
+        return htmlReturnPage(suspendedPath, clearSessionCookie(), {
+          title: 'Akun ditangguhkan',
+          message: 'Akun Anda sedang ditangguhkan oleh admin.',
+          hint: 'Kembali ke aplikasi dwbali untuk melihat informasi selengkapnya.',
+          linkLabel: 'Buka halaman status akun di browser ini',
+        });
+      }
+      return redirectResponse(suspendedPath, clearSessionCookie());
     }
 
     if (!existing) {
@@ -130,16 +221,29 @@ export async function GET({ url, cookies }: { url: URL; cookies: any }) {
       safeRedirectPath(verifiedState.next);
     cookies.delete('dwbali_oauth_next', { path: '/' });
 
-    let location = isAdminEmail(email) ? siteUrl + '/admin' : siteUrl + '/dashboard';
-    if (next) {
-      const target = new URL(next, siteUrl);
-      target.searchParams.set('login', '1');
-      target.hash = 'kontak';
-      location = target.toString();
+    let redirectPath = isAdminEmail(email) ? '/admin' : '/dashboard';
+    const nextPath = appendLoginParam(next, siteUrl);
+    if (nextPath) redirectPath = nextPath;
+
+    if (flow) {
+      try {
+        await saveTransfer(flow, token, redirectPath);
+      } catch (err) {
+        console.error('Gagal menyimpan transfer sesi', err);
+        return new Response('Gagal menyimpan sesi login. Silakan coba lagi dari aplikasi.', {
+          status: 500,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+      return htmlReturnPage(redirectPath, sessionCookie(token), {
+        title: 'Login berhasil',
+        message: 'Sesi login sudah siap untuk aplikasi dwbali.',
+        hint: 'Di iPhone: ketuk Selesai di kiri atas untuk kembali ke aplikasi.',
+        linkLabel: 'Lanjutkan di browser ini',
+      });
     }
 
-    // HTML bridge agar context PWA tetap terjaga setelah OAuth redirect.
-    return htmlRedirect(location, sessionCookie(token));
+    return redirectResponse(redirectPath, sessionCookie(token));
   } catch (err) {
     console.error('Auth gagal', err);
     return new Response('Auth gagal', { status: 500 });

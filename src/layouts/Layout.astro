@@ -4,6 +4,7 @@ import Icon from '../components/Icon.astro';
 import MobileNav from '../components/MobileNav.astro';
 import { getDashboardUser } from '../lib/user';
 import { isAdminEmail } from '../lib/admin';
+import { resolveSiteUrl } from '../lib/env';
 import '../styles/global.css';
 
 interface Props {
@@ -32,7 +33,7 @@ const {
   jsonLd,
 } = Astro.props;
 
-const siteOrigin = (import.meta.env.PUBLIC_SITE_URL || Astro.site?.href || Astro.url.origin).replace(/\/+$/, '');
+const siteOrigin = resolveSiteUrl(Astro.url, Astro.request);
 const canonical = url ? new URL(url, siteOrigin).href : new URL(Astro.url.pathname, siteOrigin).href;
 const ogImage = new URL(image, siteOrigin).href;
 const robots = noindex
@@ -223,12 +224,21 @@ const isAdmin = isAdminEmail(user?.email);
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('/sw.js').catch(function () {});
+        navigator.serviceWorker
+          .register('/sw.js', { updateViaCache: 'none' })
+          .then(function (reg) {
+            reg.update().catch(function () {});
+          })
+          .catch(function () {});
       });
     }
   </script>
 
   <script>
+    import { initPwaAuth } from '../lib/pwa-client';
+
+    initPwaAuth();
+
     // Semua notifikasi informasi/status muncul selama 5 detik lalu hilang otomatis.
     const NOTICE_SELECTOR = '.form-success, .dash-success, .dash-error, .avatar-status';
     const HIDE_DELAY_MS = 5000;

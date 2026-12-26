@@ -1,7 +1,8 @@
 import { neon } from '@neondatabase/serverless';
 import { checkRateLimit, type RateLimitResult } from './rate-limit';
+import { envValue } from './env';
 
-const connectionString = import.meta.env.DATABASE_URL ?? '';
+const connectionString = envValue('DATABASE_URL');
 
 let client: ReturnType<typeof neon> | null = null;
 

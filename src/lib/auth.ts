@@ -1,16 +1,16 @@
 import { SignJWT, jwtVerify } from 'jose';
+import { envValue } from './env';
 
-const SESSION_SECRET = import.meta.env.SESSION_SECRET ?? '';
+function getSecret(): Uint8Array | null {
+  const secret = envValue('SESSION_SECRET');
+  if (!secret) return null;
+  return new TextEncoder().encode(secret);
+}
 
 interface SessionPayload {
   email: string;
   name?: string;
   picture?: string;
-}
-
-function getSecret(): Uint8Array | null {
-  if (!SESSION_SECRET) return null;
-  return new TextEncoder().encode(SESSION_SECRET);
 }
 
 export async function createSessionToken(

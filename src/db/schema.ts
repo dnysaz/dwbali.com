@@ -157,6 +157,17 @@ export const orders = pgTable('orders', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+// Transfer sesi sekali pakai dari browser/in-app browser (OAuth Google)
+// ke PWA standalone iOS yang punya cookie jar terpisah dari Safari.
+export const authTransfers = pgTable('auth_transfers', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  // Kosong berarti sesi dihapus (mis. akun ditangguhkan).
+  token: text('token').notNull(),
+  next: varchar('next', { length: 500 }).default('').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export type Employer = typeof employers.$inferSelect;
 export type InfoDw = typeof infoDw.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;

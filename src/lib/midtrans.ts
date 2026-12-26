@@ -1,9 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { envValue } from './env';
 
 function envStr(key: string): string {
-  const fromVite = (import.meta.env as Record<string, string | undefined>)[key];
-  const fromProcess = typeof process !== 'undefined' ? process.env?.[key] : undefined;
-  return String(fromVite || fromProcess || '').trim();
+  return envValue(key);
 }
 
 export function midtransConfig() {

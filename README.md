@@ -51,6 +51,7 @@ Perintah lain:
 | `npm run preview` | Preview hasil build |
 | `npm test` | Jalankan sanity test (`scripts/check.mjs`) |
 | `npm run seed` | Isi data contoh Info DW (butuh `DATABASE_URL`) |
+| `npm run setup:auth` | Buat tabel `auth_transfers` untuk login PWA iOS (opsional, otomatis juga dibuat saat login) |
 | `npx astro check` | Cek tipe TypeScript |
 
 ## Variabel lingkungan
@@ -69,7 +70,19 @@ Salin dari `.env.example`. Jangan pernah commit file `.env` atau `.env.*` (hanya
 
 ## Database
 
-Skema tabel ada di `src/db/schema.ts` (`users`, `info_dw`, `reports`, `rate_limits`, `employers`, `otp_codes`). Tabel `rate_limits` dipakai untuk rate limit global:
+Skema tabel ada di `src/db/schema.ts` (`users`, `info_dw`, `reports`, `rate_limits`, `employers`, `otp_codes`, `auth_transfers`). Tabel `auth_transfers` dipakai untuk transfer sesi login OAuth ke PWA standalone iOS (bisa dibuat otomatis saat login pertama, atau manual dengan `npm run setup:auth`).
+
+```sql
+CREATE TABLE IF NOT EXISTS auth_transfers (
+  id varchar(64) PRIMARY KEY,
+  token text NOT NULL,
+  next varchar(500) DEFAULT '' NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz DEFAULT now() NOT NULL
+);
+```
+
+Tabel `rate_limits` dipakai untuk rate limit global:
 
 ```sql
 CREATE TABLE IF NOT EXISTS rate_limits (

@@ -12,6 +12,7 @@
     "seed": "node scripts/seed.mjs",
     "seed:products": "node scripts/setup-products.mjs",
     "seed:orders": "node scripts/setup-orders.mjs",
+    "setup:auth": "node scripts/setup-auth-transfers.mjs",
     "test": "node --experimental-strip-types --test scripts/check.mjs",
     "astro": "astro"
   },
