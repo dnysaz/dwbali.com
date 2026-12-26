@@ -105,7 +105,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     rateScope = 'auth-start';
     rateLimit = 60;
     rateWindow = 10 * MINUTE;
-  } else if (pathname === '/api/checkout/status' || pathname === '/api/checkout/qr') {
+  } else if (pathname === '/api/checkout/status') {
     rateScope = 'checkout-poll';
     rateLimit = 180;
     rateWindow = 5 * MINUTE;
@@ -174,9 +174,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
           "frame-ancestors 'self'",
           "img-src 'self' data: blob: https:",
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-          "script-src 'self' 'unsafe-inline'",
+          "script-src 'self' 'unsafe-inline' https://app.midtrans.com https://app.sandbox.midtrans.com",
+          "frame-src https://app.midtrans.com https://app.sandbox.midtrans.com",
           "font-src 'self' data: https://fonts.gstatic.com",
-          "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+          "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://app.midtrans.com https://app.sandbox.midtrans.com",
           "form-action 'self'",
           "manifest-src 'self'",
           "worker-src 'self'",

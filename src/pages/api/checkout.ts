@@ -4,7 +4,7 @@ import { and, desc, eq, lt } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { checkoutLocks, orders } from '../../db/schema';
 import { isValidDownloadTarget } from '../../lib/download';
-import { createQrisCharge } from '../../lib/midtrans';
+import { createSnapTransaction } from '../../lib/midtrans';
 import { QRIS_PAYMENT_TTL_MS } from '../../lib/orders';
 import { getProductBySlug } from '../../lib/products';
 import { getDashboardUser } from '../../lib/user';
@@ -40,7 +40,7 @@ async function findReusablePendingOrder(email: string, productId: number, amount
   if (
     existing &&
     existing.amount === amount &&
-    existing.qrUrl &&
+    existing.snapToken &&
     existing.expiresAt &&
     existing.expiresAt.getTime() > Date.now() + 30_000
   ) {
@@ -49,7 +49,7 @@ async function findReusablePendingOrder(email: string, productId: number, amount
   return null;
 }
 
-// Buat order + transaksi QRIS Midtrans. Wajib login.
+// Buat order + transaksi Snap Midtrans. Wajib login.
 export const POST: APIRoute = async ({ cookies, request }) => {
   const user = await getDashboardUser(cookies.get('dwbali_session')?.value);
   if (!user) {
@@ -76,7 +76,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     return json({ error: 'Produk ini belum tersedia untuk dibeli. Silakan hubungi admin.' }, 409);
   }
 
-  // Pakai lagi transaksi QRIS yang masih aktif untuk produk yang sama agar tidak dobel tagihan.
+  // Pakai lagi transaksi Snap yang masih aktif untuk produk yang sama agar tidak dobel tagihan.
   try {
     const existing = await findReusablePendingOrder(user.email, product.id, product.price);
     if (existing) {
@@ -141,7 +141,7 @@ export const POST: APIRoute = async ({ cookies, request }) => {
       return json({ error: 'Gagal membuat pesanan. Coba lagi.' }, 500);
     }
 
-    const charge = await createQrisCharge({
+    const snap = await createSnapTransaction({
       orderId,
       amount: product.price,
       productTitle: product.title,
@@ -150,20 +150,22 @@ export const POST: APIRoute = async ({ cookies, request }) => {
       name: user.name,
     });
 
-    if (!charge.ok) {
+    if (!snap.ok) {
       // Hapus order pending yang gagal dibuat agar tidak menumpuk di riwayat.
       await db.delete(orders).where(eq(orders.orderId, orderId)).catch(() => {});
-      return json({ error: charge.error }, 502);
+      // Pakai 400, bukan 502: Cloudflare mengganti body 502 dengan halaman HTML,
+      // sehingga pesan error asli tidak sampai ke pengguna.
+      return json({ error: snap.error }, 400);
     }
 
     try {
       await db
         .update(orders)
-        .set({ qrUrl: charge.qrUrl, transactionId: charge.transactionId ?? null, updatedAt: new Date() })
+        .set({ snapToken: snap.token, updatedAt: new Date() })
         .where(eq(orders.orderId, orderId));
     } catch (err) {
-      console.error('Simpan QR transaksi gagal', err);
-      // Jangan biarkan order pending tanpa QR menumpuk di riwayat pembeli.
+      console.error('Simpan token Snap gagal', err);
+      // Jangan biarkan order pending tanpa token menumpuk di riwayat pembeli.
       await db
         .delete(orders)
         .where(and(eq(orders.orderId, orderId), eq(orders.status, 'pending')))

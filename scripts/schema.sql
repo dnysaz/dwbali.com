@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_type varchar(20) DEFAULT 'qris' NOT NULL,
   transaction_id varchar(80),
   qr_url text,
+  snap_token text,
   expires_at timestamptz,
   paid_at timestamptz,
   refunded_at timestamptz,

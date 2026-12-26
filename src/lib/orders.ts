@@ -7,7 +7,6 @@ import {
   mapTransactionStatus,
   normalizeOrderStatus,
   orderStatusLabel,
-  parseMidtransTimestamp,
   QRIS_PAYMENT_TTL_MINUTES,
   type OrderStatus,
 } from './payment-status';
@@ -30,6 +29,7 @@ export interface Order {
   paymentType: string;
   transactionId: string | null;
   qrUrl: string | null;
+  snapToken: string | null;
   expiresAt: Date | null;
   paidAt: Date | null;
   refundedAt: Date | null;
@@ -50,6 +50,7 @@ export function mapOrder(row: OrderRow): Order {
     paymentType: row.paymentType,
     transactionId: row.transactionId ?? null,
     qrUrl: row.qrUrl ?? null,
+    snapToken: row.snapToken ?? null,
     expiresAt: row.expiresAt ?? null,
     paidAt: row.paidAt ?? null,
     refundedAt: row.refundedAt ?? null,
@@ -181,17 +182,9 @@ export async function syncOrder(order: Order, force = false): Promise<Order> {
       fraud_status: remote.fraudStatus,
       transaction_id: remote.transactionId,
     });
-    // Samakan expiry lokal dengan expiry_time dari Midtrans agar hitungan mundur konsisten.
-    if (updated.status === 'pending' && remote.expiryTime) {
-      const expiry = parseMidtransTimestamp(remote.expiryTime);
-      if (expiry && (!updated.expiresAt || Math.abs(expiry.getTime() - updated.expiresAt.getTime()) > 1000)) {
-        await db
-          .update(orders)
-          .set({ expiresAt: expiry, updatedAt: new Date() })
-          .where(and(eq(orders.id, order.id), eq(orders.status, 'pending')));
-        return { ...updated, expiresAt: expiry };
-      }
-    }
+    // Batas waktu lokal (dibuat saat order) yang dipakai untuk hitungan mundur.
+    // Jangan timpa dengan expiry_time Midtrans: zona waktu respons Midtrans bisa bergeser
+    // sehingga hitungan mundur jadi lebih panjang dari 15 menit.
     return updated;
   } catch {
     return order;

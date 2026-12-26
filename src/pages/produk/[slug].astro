@@ -238,7 +238,7 @@ const related = product
 <script>
   import { openLoginFlow } from '../../lib/pwa-client';
 
-  // Beli produk berbayar: buat transaksi QRIS lalu buka halaman checkout.
+  // Beli produk berbayar: buat transaksi Snap lalu buka halaman checkout.
   const buyBtn = document.querySelector<HTMLButtonElement>('#product-buy-btn');
   const buyFloatBtn = document.querySelector<HTMLButtonElement>('button#product-buy-float');
   const buyButtons = [buyBtn, buyFloatBtn].filter(Boolean) as HTMLButtonElement[];
@@ -271,7 +271,7 @@ const related = product
     buyButtons.forEach((btn) => {
       btn.disabled = true;
     });
-    activeBtn.textContent = 'Menyiapkan QRIS...';
+    activeBtn.textContent = 'Menyiapkan pembayaran...';
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',

@@ -39,7 +39,6 @@ await check('beranda', '/', {}, [200], (_res, body) => body.includes('dwbali.com
 await check('robots.txt', '/robots.txt', {}, [200], (_res, body) => body.includes('Sitemap:'));
 await check('API admin tanpa sesi -> 404', '/api/admin/products', {}, [404]);
 await check('checkout status tanpa sesi -> 401', '/api/checkout/status?order=x', {}, [401]);
-await check('checkout QR tanpa sesi -> 401', '/api/checkout/qr?order=x', {}, [401]);
 await check('POST checkout tanpa sesi -> 401', '/api/checkout', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },

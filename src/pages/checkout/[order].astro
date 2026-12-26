@@ -3,7 +3,7 @@ export const prerender = false;
 
 import Icon from '../../components/Icon.astro';
 import Layout from '../../layouts/Layout.astro';
-import { midtransConfig } from '../../lib/midtrans';
+import { midtransConfig, snapJsUrl } from '../../lib/midtrans';
 import {
   formatDateTime,
   formatRupiah,
@@ -29,13 +29,12 @@ if (!order || order.userEmail.toLowerCase() !== user.email.toLowerCase()) {
 }
 
 const downloadActive = order ? isDownloadActive(order) : false;
-const isSandbox = !midtransConfig().isProduction;
-const qrSrc = order && order.status === 'pending' && order.qrUrl
-  ? `/api/checkout/qr?order=${encodeURIComponent(order.orderId)}`
-  : '';
+const { clientKey } = midtransConfig();
+const snapUrl = snapJsUrl();
+const snapReady = !!(order && order.status === 'pending' && order.snapToken && clientKey);
 ---
 
-<Layout title="Pembayaran QRIS — dwbali.com" noindex>
+<Layout title="Pembayaran — dwbali.com" noindex>
   <div class="container dash-page checkout-page">
     {
       !order ? (
@@ -88,60 +87,63 @@ const qrSrc = order && order.status === 'pending' && order.qrUrl
           </div>
         </div>
       ) : order.status === 'pending' ? (
-        <div class="panel checkout-card checkout-qris">
+        <div class="panel checkout-card checkout-snap">
           <span class="eyebrow">Pembayaran QRIS</span>
           <h1>Selesaikan Pembayaran</h1>
           <p class="checkout-lead">
-            Scan QR di bawah dengan aplikasi e-wallet atau mobile banking yang mendukung QRIS.
+            Scan QRIS di area pembayaran dengan aplikasi e-wallet atau mobile banking.
             Pembayaran otomatis terverifikasi setelah berhasil.
           </p>
 
-          <div class="checkout-qris-grid">
-            <div class="checkout-qr-box">
-              {qrSrc ? (
-                <img src={qrSrc} alt={`QRIS pembayaran ${order.orderId}`} width="320" height="320" />
-              ) : (
-                <div class="checkout-qr-empty">
-                  <p>QR belum tersedia. Buat pesanan baru untuk mencoba lagi.</p>
-                  <a class="btn btn-primary" href={`/produk/${order.productSlug}`}>Buat Pesanan Baru</a>
+          <div class="checkout-snap-grid">
+            <aside class="checkout-snap-info">
+              <div class="checkout-summary checkout-summary-qris">
+                <div><span>Produk</span><strong>{order.productTitle}</strong></div>
+                <div><span>Total Bayar</span><strong>{formatRupiah(order.amount)}</strong></div>
+                <div><span>No. Pesanan</span><strong>{order.orderId}</strong></div>
+                <div><span>Metode</span><strong>QRIS</strong></div>
+                <div>
+                  <span>Batas Waktu</span>
+                  <strong id="checkout-countdown" data-expires-at={order.expiresAt?.toISOString() ?? ''}>
+                    {order.expiresAt ? formatDateTime(order.expiresAt) : '-'}
+                  </strong>
                 </div>
-              )}
-            </div>
-            <div class="checkout-summary checkout-summary-qris">
-              <div><span>Produk</span><strong>{order.productTitle}</strong></div>
-              <div><span>Total Bayar</span><strong>{formatRupiah(order.amount)}</strong></div>
-              <div><span>No. Pesanan</span><strong>{order.orderId}</strong></div>
-              <div><span>Metode</span><strong>QRIS</strong></div>
-              <div>
-                <span>Batas Waktu</span>
-                <strong id="checkout-countdown" data-expires-at={order.expiresAt?.toISOString() ?? ''}>
-                  {order.expiresAt ? formatDateTime(order.expiresAt) : '-'}
-                </strong>
               </div>
+              <p class="checkout-note">
+                Bayar sesuai nominal <strong>{formatRupiah(order.amount)}</strong>. Jangan tutup halaman ini sebelum pembayaran selesai.
+                Setelah lunas, link unduh tampil di sini dan di menu <strong>Dashboard &gt; Pembelian</strong>.
+              </p>
+              <div class="checkout-actions checkout-actions-side">
+                <a href={`/produk/${order.productSlug}`} class="btn btn-outline">Kembali ke Produk</a>
+                <a href="/dashboard/pembelian" class="btn btn-outline">Lihat Pembelian</a>
+              </div>
+            </aside>
+
+            <div class="checkout-snap-pay">
+              {
+                snapReady ? (
+                  <div
+                    id="snap-container"
+                    class="checkout-snap-container"
+                    data-token={order.snapToken ?? ''}
+                    data-client-key={clientKey}
+                    data-snap-url={snapUrl}
+                  >
+                    <p class="checkout-snap-loading" id="checkout-snap-loading">Memuat halaman pembayaran...</p>
+                  </div>
+                ) : (
+                  <div class="checkout-qr-empty">
+                    <p>Halaman pembayaran belum siap. Buat pesanan baru untuk mencoba lagi.</p>
+                    <a class="btn btn-primary" href={`/produk/${order.productSlug}`}>Buat Pesanan Baru</a>
+                  </div>
+                )
+              }
+              <button type="button" class="btn btn-primary checkout-check-btn" id="checkout-check-btn" data-order={order.orderId}>
+                Saya Sudah Bayar
+              </button>
+              <p class="checkout-status" id="checkout-status" role="status">Menunggu pembayaran...</p>
             </div>
           </div>
-
-          <p class="checkout-note">
-            Bayar sesuai nominal <strong>{formatRupiah(order.amount)}</strong>. Jangan tutup halaman ini sebelum pembayaran selesai.
-            Setelah lunas, link unduh tampil di sini dan di menu <strong>Dashboard &gt; Pembelian</strong>.
-          </p>
-
-          {isSandbox && order.qrUrl && (
-            <p class="checkout-note checkout-sandbox-note">
-              Mode sandbox: buka{' '}
-              <a href={order.qrUrl} target="_blank" rel="noopener noreferrer">link gambar QR Midtrans</a>, salin URL-nya,
-              lalu tempel di QRIS Simulator untuk membayar.
-            </p>
-          )}
-
-          <div class="checkout-actions">
-            <button type="button" class="btn btn-primary" id="checkout-check-btn" data-order={order.orderId}>
-              Saya Sudah Bayar
-            </button>
-            <a href={`/produk/${order.productSlug}`} class="btn btn-outline">Kembali ke Produk</a>
-            <a href="/dashboard/pembelian" class="btn btn-outline">Lihat Pembelian</a>
-          </div>
-          <p class="checkout-status" id="checkout-status" role="status">Menunggu pembayaran...</p>
         </div>
       ) : (
         <div class="panel checkout-card checkout-result">
@@ -156,7 +158,7 @@ const qrSrc = order && order.status === 'pending' && order.qrUrl
             {order.status === 'refunded'
               ? 'Pembayaran pesanan ini telah dikembalikan dan akses unduh produk sudah dicabut. Silakan hubungi admin bila ada pertanyaan.'
               : order.status === 'expired'
-                ? 'Waktu pembayaran QRIS sudah habis. Silakan buat pesanan baru untuk membeli produk ini.'
+                ? 'Waktu pembayaran sudah habis. Silakan buat pesanan baru untuk membeli produk ini.'
                 : 'Pembayaran tidak berhasil. Silakan coba lagi dengan pesanan baru.'}
           </p>
           <div class="checkout-summary">
@@ -210,7 +212,7 @@ const qrSrc = order && order.status === 'pending' && order.qrUrl
       const poll = window.setInterval(() => checkStatus(false), 5000);
       window.addEventListener('pagehide', () => window.clearInterval(poll));
 
-      // Hitung mundur tampilan sampai batas waktu QRIS.
+      // Hitung mundur tampilan sampai batas waktu pembayaran.
       const expiresAt = countdownEl?.dataset.expiresAt ? new Date(countdownEl.dataset.expiresAt).getTime() : 0;
       if (expiresAt) {
         const tick = () => {
@@ -226,6 +228,52 @@ const qrSrc = order && order.status === 'pending' && order.qrUrl
           window.setTimeout(tick, 1000);
         };
         tick();
+      }
+
+      // Tampilkan Snap menyatu di dalam halaman (embed), bukan popup/modal.
+      const snapContainer = document.querySelector<HTMLElement>('#snap-container');
+      const snapToken = snapContainer?.dataset.token ?? '';
+      const clientKey = snapContainer?.dataset.clientKey ?? '';
+      const snapUrl = snapContainer?.dataset.snapUrl ?? '';
+      if (snapContainer && snapToken && clientKey && snapUrl) {
+        const loadingEl = document.querySelector<HTMLElement>('#checkout-snap-loading');
+        const startSnap = () => {
+          const snap = (window as unknown as { snap?: { embed: (token: string, opts: Record<string, unknown>) => void } }).snap;
+          if (!snap?.embed) {
+            if (statusEl) statusEl.textContent = 'Gagal memuat halaman pembayaran. Muat ulang halaman.';
+            return;
+          }
+          loadingEl?.remove();
+          snap.embed(snapToken, {
+            embedId: 'snap-container',
+            onSuccess: () => {
+              if (statusEl) statusEl.textContent = 'Pembayaran berhasil. Memuat ulang...';
+              window.setTimeout(() => window.location.reload(), 1200);
+            },
+            onPending: () => {
+              if (statusEl) statusEl.textContent = 'Pembayaran menunggu diselesaikan...';
+            },
+            onError: () => {
+              if (statusEl) statusEl.textContent = 'Pembayaran gagal. Coba lagi atau buat pesanan baru.';
+            },
+            onClose: () => {
+              if (statusEl) statusEl.textContent = 'Jendela pembayaran ditutup. Muat ulang halaman untuk membukanya lagi.';
+            },
+          });
+        };
+
+        if ((window as unknown as { snap?: unknown }).snap) {
+          startSnap();
+        } else {
+          const script = document.createElement('script');
+          script.src = snapUrl;
+          script.setAttribute('data-client-key', clientKey);
+          script.onload = startSnap;
+          script.onerror = () => {
+            if (statusEl) statusEl.textContent = 'Gagal memuat halaman pembayaran. Periksa koneksi lalu muat ulang.';
+          };
+          document.body.appendChild(script);
+        }
       }
     }
   </script>

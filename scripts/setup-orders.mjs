@@ -26,6 +26,7 @@ await sql`
     payment_type varchar(20) DEFAULT 'qris' NOT NULL,
     transaction_id varchar(80),
     qr_url text,
+    snap_token text,
     expires_at timestamptz,
     paid_at timestamptz,
     refunded_at timestamptz,
@@ -37,6 +38,7 @@ await sql`
 
 // Tabel lama bisa belum punya kolom refunded_at.
 await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at timestamptz`;
+await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS snap_token text`;
 
 // Kunci idempotensi checkout (cegah dua tagihan untuk produk yang sama).
 await sql`

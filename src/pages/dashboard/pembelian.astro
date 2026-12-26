@@ -53,7 +53,9 @@ const errorMessage =
       ? 'File produk belum tersedia. Hubungi admin dwbali.com.'
       : errorCode === 'notfound'
         ? 'Pesanan tidak ditemukan.'
-        : errorCode === 'pending'
+        : errorCode === 'download'
+          ? 'Gagal mengunduh file. Coba lagi beberapa saat atau hubungi admin dwbali.com.'
+          : errorCode === 'pending'
           ? 'Pesanan yang belum dibayar tidak bisa dihapus. Tunggu sampai kedaluwarsa atau selesaikan pembayaran.'
           : '';
 ---

@@ -152,6 +152,7 @@ export const orders = pgTable('orders', {
   paymentType: varchar('payment_type', { length: 20 }).default('qris').notNull(),
   transactionId: varchar('transaction_id', { length: 80 }),
   qrUrl: text('qr_url'),
+  snapToken: text('snap_token'),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   paidAt: timestamp('paid_at', { withTimezone: true }),
   refundedAt: timestamp('refunded_at', { withTimezone: true }),
