@@ -26,6 +26,7 @@ const originalPriceText = product?.originalPrice ? formatPrice(product.originalP
 const isFree = product?.price === 0;
 const downloadReady = isValidDownloadTarget(product?.downloadUrl);
 const isLoggedIn = !!(await getActiveUserEmail(Astro.cookies.get('dwbali_session')?.value));
+const showFloatingBuy = Boolean(product && !isFree);
 const loginUrl = `/api/auth/google?next=${encodeURIComponent(`/produk/${product?.slug ?? ''}?beli=1`)}`;
 const allProducts = product ? await getProducts() : [];
 const related = product
@@ -36,6 +37,7 @@ const related = product
 <Layout
   title={product ? `${product.title} — Produk Digital | dwbali.com` : 'Produk tidak ditemukan — dwbali.com'}
   description={product?.shortDesc ?? 'Produk digital dwbali.com.'}
+  bodyClass={showFloatingBuy ? 'has-buy-float' : undefined}
 >
   {
     !product ? (
@@ -196,6 +198,41 @@ const related = product
       </div>
     )
   }
+
+  {showFloatingBuy && product && (
+    <div class="product-buy-float" role="region" aria-label="Beli produk">
+      <div class="product-buy-float-inner">
+        <p class="product-buy-float-error" id="product-buy-float-error" hidden></p>
+        {!downloadReady ? (
+          <>
+            <p class="product-buy-float-note">Produk belum tersedia untuk dibeli.</p>
+            <button type="button" class="btn btn-primary product-buy-float-btn" disabled>
+              Beli Sekarang <strong>{priceText}</strong> <Icon name="arrow" size={16} />
+            </button>
+          </>
+        ) : isLoggedIn ? (
+          <button
+            type="button"
+            class="btn btn-primary product-buy-float-btn"
+            id="product-buy-float"
+            data-slug={product.slug}
+            data-login-url={loginUrl}
+          >
+            Beli Sekarang <strong>{priceText}</strong> <Icon name="arrow" size={16} />
+          </button>
+        ) : (
+          <a
+            href={loginUrl}
+            class="btn btn-primary product-buy-float-btn"
+            id="product-buy-float"
+            data-login-url={loginUrl}
+          >
+            Beli Sekarang <strong>{priceText}</strong> <Icon name="arrow" size={16} />
+          </a>
+        )}
+      </div>
+    </div>
+  )}
 </Layout>
 
 <script>
@@ -203,21 +240,38 @@ const related = product
 
   // Beli produk berbayar: buat transaksi QRIS lalu buka halaman checkout.
   const buyBtn = document.querySelector<HTMLButtonElement>('#product-buy-btn');
-  const buyError = document.querySelector<HTMLElement>('#product-buy-error');
+  const buyFloatBtn = document.querySelector<HTMLButtonElement>('button#product-buy-float');
+  const buyButtons = [buyBtn, buyFloatBtn].filter(Boolean) as HTMLButtonElement[];
+  const buyErrors = Array.from(document.querySelectorAll<HTMLElement>('#product-buy-error, #product-buy-float-error'));
   const showBuyError = (message: string) => {
-    if (!buyError) return;
-    buyError.textContent = message;
-    buyError.hidden = false;
+    buyErrors.forEach((el) => {
+      el.textContent = message;
+      el.hidden = false;
+    });
   };
-  const startCheckout = async () => {
-    if (!buyBtn) return;
-    const slug = buyBtn.dataset.slug || '';
-    const loginUrl = buyBtn.dataset.loginUrl || '/api/auth/google';
+  const hideBuyError = () => {
+    buyErrors.forEach((el) => {
+      el.hidden = true;
+    });
+  };
+  const resetBuyButtons = (original: Map<HTMLButtonElement, string>) => {
+    buyButtons.forEach((btn) => {
+      btn.disabled = false;
+      btn.innerHTML = original.get(btn) ?? btn.innerHTML;
+    });
+  };
+  const startCheckout = async (trigger?: HTMLButtonElement | null) => {
+    const activeBtn = trigger || buyBtn || buyFloatBtn;
+    if (!activeBtn) return;
+    const slug = activeBtn.dataset.slug || '';
+    const loginUrl = activeBtn.dataset.loginUrl || '/api/auth/google';
     if (!slug) return;
-    if (buyError) buyError.hidden = true;
-    buyBtn.disabled = true;
-    const original = buyBtn.innerHTML;
-    buyBtn.textContent = 'Menyiapkan QRIS...';
+    hideBuyError();
+    const original = new Map(buyButtons.map((btn) => [btn, btn.innerHTML]));
+    buyButtons.forEach((btn) => {
+      btn.disabled = true;
+    });
+    activeBtn.textContent = 'Menyiapkan QRIS...';
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
@@ -226,6 +280,7 @@ const related = product
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 || data.login) {
+        resetBuyButtons(original);
         openLoginFlow(loginUrl);
         return;
       }
@@ -235,19 +290,19 @@ const related = product
       window.location.href = data.redirect;
     } catch (err) {
       showBuyError(err instanceof Error ? err.message : 'Gagal membuat pesanan. Coba lagi.');
-      buyBtn.disabled = false;
-      buyBtn.innerHTML = original;
+      resetBuyButtons(original);
     }
   };
-  buyBtn?.addEventListener('click', startCheckout);
+  buyBtn?.addEventListener('click', () => startCheckout(buyBtn));
+  buyFloatBtn?.addEventListener('click', () => startCheckout(buyFloatBtn));
 
   // Setelah login diarahkan balik dengan ?beli=1, langsung buka pembayaran.
   const params = new URLSearchParams(window.location.search);
-  if (params.get('beli') === '1' && buyBtn) {
+  if (params.get('beli') === '1' && (buyBtn || buyFloatBtn)) {
     params.delete('beli');
     const qs = params.toString();
     window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
-    startCheckout();
+    startCheckout(buyBtn || buyFloatBtn);
   }
 
   // Catat klik unduh produk gratis.

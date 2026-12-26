@@ -7371,6 +7371,88 @@ body {
   margin-top: 4px;
 }
 
+/* Tombol beli floating di halaman detail produk */
+body.has-buy-float {
+  padding-bottom: 92px;
+}
+
+.product-buy-float {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 65;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.product-buy-float-inner {
+  pointer-events: auto;
+  width: min(680px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 40px -14px rgba(15, 23, 42, 0.4);
+}
+
+.product-buy-float-btn {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.product-buy-float-btn strong {
+  font-weight: 800;
+}
+
+.product-buy-float-error {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.product-buy-float-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  body.has-buy-float {
+    padding-bottom: calc(66px + env(safe-area-inset-bottom) + 86px);
+  }
+
+  .product-buy-float {
+    bottom: calc(66px + env(safe-area-inset-bottom) + 8px);
+    padding: 0 12px;
+  }
+
+  .product-buy-float-inner {
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  .product-buy-float-btn {
+    min-height: 46px;
+    font-size: 0.9rem;
+  }
+}
+
 .product-detail-note {
   margin: 0;
   font-size: 0.76rem;

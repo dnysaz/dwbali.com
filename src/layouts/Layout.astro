@@ -18,6 +18,7 @@ interface Props {
   publishedTime?: string;
   modifiedTime?: string;
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+  bodyClass?: string;
 }
 
 const {
@@ -31,6 +32,7 @@ const {
   publishedTime,
   modifiedTime,
   jsonLd,
+  bodyClass = '',
 } = Astro.props;
 
 const siteOrigin = resolveSiteUrl(Astro.url, Astro.request);
@@ -102,7 +104,7 @@ const isAdmin = isAdminEmail(user?.email);
       rel="stylesheet"
     />
   </head>
-  <body>
+  <body class={bodyClass}>
     <header class="site-header">
       <div class="container header-inner">
         <a href="/" class="brand">
