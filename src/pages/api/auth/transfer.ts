@@ -17,7 +17,12 @@ function json(data: Record<string, unknown>, status: number, cookie?: string): R
 // menjadi cookie sesi di konteks PWA standalone. Sekali pakai.
 export async function GET({ url }: { url: URL }) {
   const id = validLoginFlow(url.searchParams.get('id'));
-  if (!id) return json({ error: 'Permintaan tidak valid.' }, 400);
+  const mode = url.searchParams.get('mode');
+  const isNavigate = mode === 'redirect';
+  if (!id) {
+    if (isNavigate) return new Response(null, { status: 302, headers: { Location: '/login', 'Cache-Control': 'no-store' } });
+    return json({ error: 'Permintaan tidak valid.' }, 400);
+  }
 
   try {
     const [row] = await db
@@ -26,12 +31,30 @@ export async function GET({ url }: { url: URL }) {
       .where(and(eq(authTransfers.id, id), gt(authTransfers.expiresAt, new Date())))
       .limit(1);
 
-    if (!row) return json({ status: 'pending' }, 404);
+    if (!row) {
+      if (isNavigate) return new Response(null, { status: 302, headers: { Location: '/login', 'Cache-Control': 'no-store' } });
+      return json({ status: 'pending' }, 404);
+    }
 
-    await db.delete(authTransfers).where(eq(authTransfers.id, id));
-
+    // Sengaja tidak dihapus di sini: request transfer bisa saja terkirim saat
+    // PWA di-suspend iOS sehingga cookie gagal tersimpan. Biarkan retry
+    // berikutnya membaca row yang sama sampai TTL habis.
     const next = safeRedirectPath(row.next) || '/dashboard';
     const cookie = row.token ? sessionCookie(row.token) : clearSessionCookie();
+
+    if (isNavigate) {
+      // Navigasi top-level: Set-Cookie pasti diproses di konteks PWA.
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: next,
+          'Set-Cookie': cookie,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    if (mode === 'check') return json({ ready: true, next }, 200);
     return json({ next }, 200, cookie);
   } catch (err) {
     console.error('Transfer sesi gagal', err);

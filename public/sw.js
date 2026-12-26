@@ -1,4 +1,4 @@
-const CACHE = 'dwbali-static-v6';
+const CACHE = 'dwbali-static-v7';
 const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', (event) => {

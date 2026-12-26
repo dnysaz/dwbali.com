@@ -13,7 +13,9 @@ export async function GET({ url, cookies, request }: { url: URL; cookies: any; r
 
   // State bertanda tangan untuk mencegah login CSRF dan tetap valid di PWA.
   const next = safeRedirectPath(url.searchParams.get('next'));
-  const flow = validLoginFlow(url.searchParams.get('flow'));
+  const flow =
+    validLoginFlow(url.searchParams.get('flow')) ||
+    validLoginFlow(cookies.get('dwbali_pwa_login_flow')?.value);
   const state = await createOAuthState(next, flow);
   if (!state) {
     return new Response('OAuth belum dikonfigurasi', { status: 500 });

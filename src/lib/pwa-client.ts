@@ -1,5 +1,7 @@
 const FLOW_KEY = 'dwbali_pwa_login_flow';
+const FLOW_COOKIE = 'dwbali_pwa_login_flow';
 const FLOW_TTL_MS = 10 * 60 * 1000;
+const FLOW_TTL_SECONDS = Math.floor(FLOW_TTL_MS / 1000);
 
 interface PendingFlow {
   id: string;
@@ -23,20 +25,72 @@ function isIosStandalone(): boolean {
   return isIosDevice() && isStandalone();
 }
 
-function readFlow(): PendingFlow | null {
+function readFlowCookie(): string | null {
   try {
-    const raw = localStorage.getItem(FLOW_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PendingFlow> | null;
-    if (!parsed || typeof parsed.id !== 'string' || typeof parsed.createdAt !== 'number') return null;
-    if (Date.now() - parsed.createdAt > FLOW_TTL_MS) {
-      localStorage.removeItem(FLOW_KEY);
-      return null;
-    }
-    return { id: parsed.id, createdAt: parsed.createdAt };
+    const prefix = `${FLOW_COOKIE}=`;
+    const row = document.cookie
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(prefix));
+    if (!row) return null;
+    const value = decodeURIComponent(row.slice(prefix.length));
+    return /^[A-Za-z0-9_-]{16,64}$/.test(value) ? value : null;
   } catch {
     return null;
   }
+}
+
+function writeFlowCookie(id: string): void {
+  try {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${FLOW_COOKIE}=${encodeURIComponent(id)}; Path=/; Max-Age=${FLOW_TTL_SECONDS}; SameSite=Lax${secure}`;
+  } catch {
+    // abaikan
+  }
+}
+
+function clearFlowCookie(): void {
+  try {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${FLOW_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+  } catch {
+    // abaikan
+  }
+}
+
+function clearFlow(): void {
+  try {
+    localStorage.removeItem(FLOW_KEY);
+  } catch {
+    // abaikan
+  }
+  clearFlowCookie();
+}
+
+function readFlow(): PendingFlow | null {
+  try {
+    const raw = localStorage.getItem(FLOW_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PendingFlow> | null;
+      if (parsed && typeof parsed.id === 'string' && typeof parsed.createdAt === 'number') {
+        if (Date.now() - parsed.createdAt <= FLOW_TTL_MS) {
+          return { id: parsed.id, createdAt: parsed.createdAt };
+        }
+        clearFlow();
+      }
+    }
+  } catch {
+    // localStorage bisa tidak tersedia; lanjut cek cookie.
+  }
+  const cookieId = readFlowCookie();
+  if (!cookieId) return null;
+  const restored: PendingFlow = { id: cookieId, createdAt: Date.now() };
+  try {
+    localStorage.setItem(FLOW_KEY, JSON.stringify(restored));
+  } catch {
+    // tetap pakai cookie
+  }
+  return restored;
 }
 
 function createFlowId(): string {
@@ -53,6 +107,7 @@ function createFlowId(): string {
 function ensureFlow(): PendingFlow {
   const existing = readFlow();
   if (existing) {
+    writeFlowCookie(existing.id);
     startFlowWatcher();
     return existing;
   }
@@ -60,8 +115,9 @@ function ensureFlow(): PendingFlow {
   try {
     localStorage.setItem(FLOW_KEY, JSON.stringify(flow));
   } catch {
-    // localStorage tidak tersedia: login tetap jalan seperti biasa (cookie browser).
+    // localStorage tidak tersedia: flow tetap disimpan lewat cookie.
   }
+  writeFlowCookie(flow.id);
   startFlowWatcher();
   return flow;
 }
@@ -112,7 +168,7 @@ let watchTimer: number | null = null;
 function startFlowWatcher(): void {
   if (typeof window === 'undefined' || watchTimer !== null) return;
   watchTimer = window.setInterval(() => {
-    if (document.visibilityState === 'hidden') return;
+    if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
     if (readFlow()) void tryCompletePwaLogin();
   }, 2500);
 }
@@ -123,24 +179,18 @@ async function tryCompletePwaLogin(): Promise<void> {
   if (!pending) return;
   completing = true;
   try {
-    const res = await fetch(`/api/auth/transfer?id=${encodeURIComponent(pending.id)}`, {
+    // Cek kesiapan row dulu; cookie sesi baru dipasang lewat navigasi
+    // top-level ke endpoint yang sama (mode=redirect) agar pasti tersimpan
+    // di cookie jar PWA iOS (fetch Set-Cookie bisa gagal saat app di-suspend).
+    const res = await fetch(`/api/auth/transfer?id=${encodeURIComponent(pending.id)}&mode=check`, {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return;
-    const data = await res.json().catch(() => ({})) as { next?: unknown };
-    try {
-      localStorage.removeItem(FLOW_KEY);
-    } catch {
-      // abaikan
-    }
-    const next =
-      typeof data.next === 'string' && data.next.startsWith('/') && !data.next.startsWith('//')
-        ? data.next
-        : '/dashboard';
-    window.location.replace(next);
+    clearFlow();
+    window.location.replace(`/api/auth/transfer?id=${encodeURIComponent(pending.id)}&mode=redirect`);
   } catch {
     // Offline / server sementara gagal: coba lagi saat halaman aktif kembali.
   } finally {
