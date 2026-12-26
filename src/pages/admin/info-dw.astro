@@ -16,7 +16,7 @@ import { getDashboardUser } from '../../lib/user';
 
 const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
 if (!user) {
-  return Astro.redirect('/api/auth/google?next=%2Fadmin%2Finfo-dw');
+  return Astro.redirect('/login?next=%2Fadmin%2Finfo-dw');
 }
 
 const admin = isAdminEmail(user.email);

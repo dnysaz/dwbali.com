@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
   const loginNext = encodeURIComponent(`/api/purchase/download?order=${encodeURIComponent(orderId)}`);
 
   const user = await getDashboardUser(cookies.get('dwbali_session')?.value);
-  if (!user) return redirect(`/api/auth/google?next=${loginNext}`);
+  if (!user) return redirect(`/login?next=${loginNext}`);
 
   const order = await getOrderByOrderId(orderId);
   if (!order || order.userEmail.toLowerCase() !== user.email.toLowerCase()) {

@@ -52,13 +52,17 @@ function createFlowId(): string {
 
 function ensureFlow(): PendingFlow {
   const existing = readFlow();
-  if (existing) return existing;
+  if (existing) {
+    startFlowWatcher();
+    return existing;
+  }
   const flow: PendingFlow = { id: createFlowId(), createdAt: Date.now() };
   try {
     localStorage.setItem(FLOW_KEY, JSON.stringify(flow));
   } catch {
     // localStorage tidak tersedia: login tetap jalan seperti biasa (cookie browser).
   }
+  startFlowWatcher();
   return flow;
 }
 
@@ -76,7 +80,42 @@ export function withLoginFlow(href: string): string {
   }
 }
 
+// Halaman login internal sebagai fallback bila popup diblokir: tetap di PWA
+// standalone sampai pengguna menekan tombol login (gestur langsung).
+function loginPageHref(href: string): string {
+  try {
+    const url = new URL(href, window.location.origin);
+    const next = url.searchParams.get('next');
+    return `/login${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+  } catch {
+    return '/login';
+  }
+}
+
+// Buka login Google di jendela browser dalam-aplikasi agar window PWA tetap
+// standalone. Jika window PWA sendiri yang dinavigasi ke Google, iOS membawa
+// pengguna kembali ke jendela browser (dengan bar atas/bawah) setelah OAuth.
+export function openLoginFlow(href: string): void {
+  if (typeof window === 'undefined') return;
+  const target = withLoginFlow(href);
+  if (!isIosStandalone()) {
+    window.location.assign(target);
+    return;
+  }
+  const opened = window.open(target, '_blank');
+  if (!opened) window.location.assign(loginPageHref(href));
+}
+
 let completing = false;
+let watchTimer: number | null = null;
+
+function startFlowWatcher(): void {
+  if (typeof window === 'undefined' || watchTimer !== null) return;
+  watchTimer = window.setInterval(() => {
+    if (document.visibilityState === 'hidden') return;
+    if (readFlow()) void tryCompletePwaLogin();
+  }, 2500);
+}
 
 async function tryCompletePwaLogin(): Promise<void> {
   if (completing) return;
@@ -112,7 +151,8 @@ async function tryCompletePwaLogin(): Promise<void> {
 export function initPwaAuth(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  // Login dari link mana pun di halaman PWA iOS: sertakan flow id agar sesi bisa ditransfer.
+  // Login dari link mana pun di halaman PWA iOS: sertakan flow id dan buka
+  // Google di jendela browser terpisah agar halaman PWA tetap standalone.
   document.addEventListener(
     'click',
     (event) => {
@@ -122,10 +162,15 @@ export function initPwaAuth(): void {
       const target = event.target as Element | null;
       const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!anchor) return;
-      const href = anchor.getAttribute('href') || '';
-      if (!href.startsWith('/api/auth/google')) return;
+      let url: URL;
+      try {
+        url = new URL(anchor.getAttribute('href') || '', window.location.origin);
+      } catch {
+        return;
+      }
+      if (url.origin !== window.location.origin || url.pathname !== '/api/auth/google') return;
       event.preventDefault();
-      window.location.assign(withLoginFlow(href));
+      openLoginFlow(url.pathname + url.search + url.hash);
     },
     true,
   );
@@ -165,9 +210,7 @@ export function initPwaAuth(): void {
   document.addEventListener('visibilitychange', check);
 
   if (readFlow()) {
+    startFlowWatcher();
     check();
-    window.setInterval(() => {
-      if (document.visibilityState === 'visible' && readFlow()) void tryCompletePwaLogin();
-    }, 3000);
   }
 }

@@ -192,7 +192,7 @@ const related = product
 </Layout>
 
 <script>
-  import { withLoginFlow } from '../../lib/pwa-client';
+  import { openLoginFlow } from '../../lib/pwa-client';
 
   // Beli produk berbayar: buat transaksi QRIS lalu buka halaman checkout.
   const buyBtn = document.querySelector<HTMLButtonElement>('#product-buy-btn');
@@ -219,7 +219,7 @@ const related = product
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 || data.login) {
-        window.location.href = withLoginFlow(loginUrl);
+        openLoginFlow(loginUrl);
         return;
       }
       if (!res.ok || !data.redirect) {

@@ -44,9 +44,11 @@ function htmlReturnPage(
 <style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;background:#f8fafc;color:#0f172a}
 .box{text-align:center;max-width:380px;padding:24px;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(15,23,42,.08)}
 h1{font-size:1.25rem;margin:0 0 8px}p{color:#475569;line-height:1.55;margin:.5rem 0 0}
-.hint{color:#0f172a;font-weight:500}a{color:#0284c7}</style>
+.hint{color:#0f172a;font-weight:500}a{color:#0284c7}
+button{font:inherit;margin-top:12px;padding:10px 16px;border:0;border-radius:10px;background:#0284c7;color:#fff;font-weight:600}</style>
 </head><body><div class="box"><h1>${escapeHtml(content.title)}</h1><p>${escapeHtml(content.message)}</p>
 <p class="hint">${escapeHtml(content.hint)}</p>
+<button type="button" id="close-return">Kembali ke aplikasi</button>
 <p><a href="${href}">${escapeHtml(content.linkLabel)}</a></p></div>
 <script>
 (function(){
@@ -62,8 +64,15 @@ h1{font-size:1.25rem;margin:0 0 8px}p{color:#475569;line-height:1.55;margin:.5re
     setTimeout(function(){ location.replace(target); }, 150);
     return;
   }
+  function tryClose(){
+    try { window.close(); } catch (e) {}
+  }
   // Coba tutup in-app browser agar langsung kembali ke PWA (jika diizinkan iOS).
-  setTimeout(function(){ try { window.close(); } catch (e) {} }, 500);
+  tryClose();
+  setTimeout(tryClose, 150);
+  setTimeout(tryClose, 600);
+  var closeButton = document.getElementById('close-return');
+  if (closeButton) closeButton.addEventListener('click', tryClose);
 })();
 </script></body></html>`;
   return new Response(html, {
@@ -238,7 +247,7 @@ export async function GET({ url, cookies, request }: { url: URL; cookies: any; r
       return htmlReturnPage(redirectPath, sessionCookie(token), {
         title: 'Login berhasil',
         message: 'Sesi login sudah siap untuk aplikasi dwbali.',
-        hint: 'Di iPhone: ketuk Selesai di kiri atas untuk kembali ke aplikasi.',
+        hint: 'Di iPhone: jika ada tombol Selesai, ketuk Selesai. Jika tidak, buka kembali ikon dwbali di Layar Utama; sesi akan aktif otomatis.',
         linkLabel: 'Lanjutkan di browser ini',
       });
     }

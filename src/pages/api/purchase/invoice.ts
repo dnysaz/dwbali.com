@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
   if (!user) {
     return new Response(null, {
       status: 302,
-      headers: { Location: `/api/auth/google?next=${loginNext}`, 'Cache-Control': 'no-store' },
+      headers: { Location: `/login?next=${loginNext}`, 'Cache-Control': 'no-store' },
     });
   }
 

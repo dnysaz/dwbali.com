@@ -1,0 +1,40 @@
+---
+export const prerender = false;
+
+import GoogleIcon from '../components/GoogleIcon.astro';
+import Icon from '../components/Icon.astro';
+import Layout from '../layouts/Layout.astro';
+import { safeRedirectPath } from '../lib/auth';
+
+const next = safeRedirectPath(Astro.url.searchParams.get('next'));
+const loginHref = `/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+---
+
+<Layout title="Login — dwbali.com" noindex>
+  <div class="container dash-page">
+    <header class="dash-hero">
+      <div>
+        <span class="eyebrow">Login</span>
+        <h1 class="dash-title">Masuk untuk <em>melanjutkan</em></h1>
+        <p class="dash-sub">Gunakan akun Google untuk mengakses dashboard dan melanjutkan pembelian.</p>
+      </div>
+    </header>
+
+    <div class="login-shell">
+      <div class="login-card">
+        <h2>Login dengan Google</h2>
+        <p>Klik tombol di bawah untuk masuk. Anda akan diarahkan ke halaman login Google yang aman.</p>
+        <a class="btn btn-google login-google-btn" href={loginHref}><GoogleIcon size={18} /> Login dengan Google</a>
+        <p>
+          Jika login terbuka di jendela browser terpisah, selesaikan login lalu kembali ke aplikasi dwbali
+          agar sesi Anda langsung aktif.
+        </p>
+        <ul class="login-perks">
+          <li><Icon name="check" size={14} /> Gratis, tanpa kata sandi</li>
+          <li><Icon name="check" size={14} /> Kelola Info DW Anda</li>
+          <li><Icon name="check" size={14} /> Kontak aman untuk pengguna login</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</Layout>

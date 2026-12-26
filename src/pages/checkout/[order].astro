@@ -17,7 +17,7 @@ const orderId = Astro.params.order ?? '';
 
 const user = await getDashboardUser(Astro.cookies.get('dwbali_session')?.value);
 if (!user) {
-  return Astro.redirect(`/api/auth/google?next=${encodeURIComponent(`/checkout/${orderId}`)}`);
+  return Astro.redirect(`/login?next=${encodeURIComponent(`/checkout/${orderId}`)}`);
 }
 
 let order = await getOrderByOrderId(orderId);
