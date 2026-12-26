@@ -28,14 +28,28 @@ await sql`
     qr_url text,
     expires_at timestamptz,
     paid_at timestamptz,
+    refunded_at timestamptz,
     download_expires_at timestamptz,
     created_at timestamptz DEFAULT now() NOT NULL,
     updated_at timestamptz DEFAULT now() NOT NULL
   )
 `;
 
+// Tabel lama bisa belum punya kolom refunded_at.
+await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at timestamptz`;
+
+// Kunci idempotensi checkout (cegah dua tagihan untuk produk yang sama).
+await sql`
+  CREATE TABLE IF NOT EXISTS checkout_locks (
+    key varchar(220) PRIMARY KEY,
+    expires_at timestamptz NOT NULL
+  )
+`;
+
 await sql`CREATE INDEX IF NOT EXISTS orders_user_email_idx ON orders (user_email)`;
 await sql`CREATE INDEX IF NOT EXISTS orders_status_idx ON orders (status)`;
+await sql`CREATE INDEX IF NOT EXISTS orders_status_created_at_idx ON orders (status, created_at)`;
+await sql`CREATE INDEX IF NOT EXISTS checkout_locks_expires_at_idx ON checkout_locks (expires_at)`;
 
 const rows = await sql`SELECT count(*)::int AS total FROM orders`;
 console.log(`Tabel orders siap. Total order di DB: ${rows[0]?.total ?? 0}.`);

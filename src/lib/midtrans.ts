@@ -40,9 +40,23 @@ export type QrisChargeResult =
   | { ok: false; error: string };
 
 // Buat transaksi QRIS lewat Midtrans Core API (/v2/charge). Hanya QRIS, tanpa metode lain.
+// Server Key sandbox diawali "SB-Mid-server-", Server Key production diawali "Mid-server-".
+// Cegah transaksi masuk ke sandbox saat produksi (atau sebaliknya).
+function keyEnvMismatch(serverKey: string, isProduction: boolean): boolean {
+  const isSandboxKey = serverKey.startsWith('SB-Mid-server-');
+  if (isProduction) return isSandboxKey;
+  return serverKey.startsWith('Mid-server-');
+}
+
 export async function createQrisCharge(input: QrisChargeInput): Promise<QrisChargeResult> {
-  const { serverKey, baseUrl } = midtransConfig();
+  const { serverKey, baseUrl, isProduction } = midtransConfig();
   if (!serverKey) return { ok: false, error: 'Pembayaran QRIS belum dikonfigurasi.' };
+  if (keyEnvMismatch(serverKey, isProduction)) {
+    console.error('Midtrans: MIDTRANS_SERVER_KEY tidak cocok dengan MIDTRANS_IS_PRODUCTION.', {
+      isProduction,
+    });
+    return { ok: false, error: 'Pembayaran QRIS belum siap. Silakan hubungi admin.' };
+  }
 
   const payload = {
     payment_type: 'qris',

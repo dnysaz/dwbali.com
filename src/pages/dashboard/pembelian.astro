@@ -26,6 +26,14 @@ if (Astro.request.method === 'POST') {
   if (data.get('action') === 'delete') {
     const id = String(data.get('orderId') ?? '').trim();
     if (id) {
+      // Pesanan pending tidak boleh dihapus: QRIS masih bisa dibayar dan webhook butuh datanya.
+      const [row] = await db
+        .select({ status: ordersTable.status })
+        .from(ordersTable)
+        .where(and(eq(ordersTable.orderId, id), eq(ordersTable.userEmail, user.email)))
+        .limit(1);
+      if (!row) return Astro.redirect('/dashboard/pembelian?error=notfound');
+      if (row.status === 'pending') return Astro.redirect('/dashboard/pembelian?error=pending');
       await db
         .delete(ordersTable)
         .where(and(eq(ordersTable.orderId, id), eq(ordersTable.userEmail, user.email)));
@@ -45,7 +53,9 @@ const errorMessage =
       ? 'File produk belum tersedia. Hubungi admin dwbali.com.'
       : errorCode === 'notfound'
         ? 'Pesanan tidak ditemukan.'
-        : '';
+        : errorCode === 'pending'
+          ? 'Pesanan yang belum dibayar tidak bisa dihapus. Tunggu sampai kedaluwarsa atau selesaikan pembayaran.'
+          : '';
 ---
 
 <Layout title="Pembelian — dwbali.com" noindex>
@@ -167,17 +177,29 @@ const errorMessage =
                         )}
                       </td>
                       <td data-label="Hapus">
-                        <button
-                          type="button"
-                          class="btn btn-danger-outline admin-icon-btn pembelian-delete-btn"
-                          data-delete-order={order.orderId}
-                          data-delete-title={order.productTitle}
-                          data-delete-status={order.status}
-                          title="Hapus riwayat pembelian"
-                          aria-label={`Hapus riwayat pembelian ${order.productTitle}`}
-                        >
-                          <Icon name="trash" size={15} />
-                        </button>
+                        {order.status === 'pending' ? (
+                          <button
+                            type="button"
+                            class="btn btn-danger-outline admin-icon-btn pembelian-delete-btn"
+                            title="Pesanan yang belum dibayar tidak bisa dihapus"
+                            aria-label={`Pesanan ${order.productTitle} belum dibayar, tidak bisa dihapus`}
+                            disabled
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            class="btn btn-danger-outline admin-icon-btn pembelian-delete-btn"
+                            data-delete-order={order.orderId}
+                            data-delete-title={order.productTitle}
+                            data-delete-status={order.status}
+                            title="Hapus riwayat pembelian"
+                            aria-label={`Hapus riwayat pembelian ${order.productTitle}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

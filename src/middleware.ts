@@ -20,20 +20,52 @@ const AUTHENTICATED_PREFIXES = [
 const STATE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const MINUTE = 60 * 1000;
 
+// Samakan host: huruf kecil, tanpa port default (80/443).
+function normalizeHost(host: string): string {
+  const value = host.trim().toLowerCase();
+  if (!value) return '';
+  try {
+    const parsed = new URL(`http://${value}`);
+    const port = parsed.port === '80' ? '' : parsed.port;
+    return port ? `${parsed.hostname}:${port}` : parsed.hostname;
+  } catch {
+    return '';
+  }
+}
+
 // Lindungi request yang mengubah data dari CSRF lintas situs.
 function isSameOrigin(request: Request, url: URL): boolean {
   const origin = request.headers.get('origin');
   // Form biasa / request same-origin tanpa Origin; tetap tolak yang jelas cross-site.
   if (!origin) return request.headers.get('sec-fetch-site') !== 'cross-site';
-  let originHost = '';
+  let originUrl: URL;
   try {
-    originHost = new URL(origin).host;
+    originUrl = new URL(origin);
   } catch {
     return false;
   }
-  const allowedHosts = new Set<string>([url.host]);
+  const originHost = normalizeHost(originUrl.host);
+  if (!originHost) return false;
+
+  // Di belakang proxy, url.host bisa berisi localhost sedangkan browser memakai domain publik.
+  // Bandingkan dengan Host, X-Forwarded-Host, dan host situs dari env.
+  const allowedHosts = new Set<string>([normalizeHost(url.host)]);
+  const hostHeader = request.headers.get('host');
+  if (hostHeader) allowedHosts.add(normalizeHost(hostHeader));
   const forwardedHost = request.headers.get('x-forwarded-host');
-  if (forwardedHost) allowedHosts.add(forwardedHost.split(',')[0].trim());
+  if (forwardedHost) {
+    for (const part of forwardedHost.split(',')) {
+      allowedHosts.add(normalizeHost(part));
+    }
+  }
+  const siteUrl = import.meta.env.PUBLIC_SITE_URL;
+  if (siteUrl) {
+    try {
+      allowedHosts.add(normalizeHost(new URL(siteUrl).host));
+    } catch {
+      // abaikan URL env yang tidak valid
+    }
+  }
   return allowedHosts.has(originHost);
 }
 
@@ -47,11 +79,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let rateLimit = 0;
   let rateWindow = 0;
   if (STATE_METHODS.has(request.method)) {
-    rateScope = pathname.startsWith('/api/image') ? 'image' : 'write';
-    if (rateScope === 'image') {
+    if (pathname === '/api/midtrans/notification') {
+      // Midtrans mengirim notifikasi dari server; signature yang melindungi endpoint ini.
+      rateScope = 'midtrans-webhook';
+      rateLimit = 600;
+      rateWindow = 5 * MINUTE;
+    } else if (pathname.startsWith('/api/image')) {
+      rateScope = 'image';
       rateLimit = 20;
       rateWindow = 10 * MINUTE;
     } else {
+      rateScope = 'write';
       rateLimit = 60;
       rateWindow = 5 * MINUTE;
     }
@@ -82,7 +120,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  if (STATE_METHODS.has(request.method) && !isSameOrigin(request, url)) {
+  const isMidtransWebhook = pathname === '/api/midtrans/notification';
+  if (STATE_METHODS.has(request.method) && !isMidtransWebhook && !isSameOrigin(request, url)) {
     return new Response('Permintaan ditolak: origin tidak valid.', { status: 403 });
   }
 
