@@ -3,9 +3,10 @@ import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../../../db/client';
 import { products } from '../../../db/schema';
 import { isAdminEmail } from '../../../lib/admin';
-import { verifySessionToken } from '../../../lib/auth';
+import { isValidDownloadTarget } from '../../../lib/download';
 import { imageKeyFromUrl, isProductImageKey } from '../../../lib/image-keys';
 import { getAllProducts, mapProduct } from '../../../lib/products';
+import { getActiveUserEmail } from '../../../lib/user';
 import { removeProductImage } from '../image';
 
 const ICONS = ['file', 'chat', 'check-circle', 'shield'] as const;
@@ -19,10 +20,9 @@ function json(data: unknown, status = 200): Response {
 }
 
 async function adminEmail(cookies: any): Promise<string | null> {
-  const token = cookies.get('dwbali_session')?.value;
-  const session = token ? await verifySessionToken(token) : null;
-  if (!session?.email || !isAdminEmail(session.email)) return null;
-  return session.email;
+  const email = await getActiveUserEmail(cookies.get('dwbali_session')?.value);
+  if (!email || !isAdminEmail(email)) return null;
+  return email;
 }
 
 function slugify(value: string): string {
@@ -118,9 +118,12 @@ function parseInput(body: Record<string, unknown>): { data?: ProductInput; error
   if (!Number.isInteger(reviewCount) || reviewCount < 0) return { error: 'Jumlah review harus angka bulat 0 atau lebih.' };
 
   const downloadUrlRaw = str(body.downloadUrl);
-  const localPathValid = downloadUrlRaw.startsWith('/') && !downloadUrlRaw.startsWith('//') && !downloadUrlRaw.includes('\\');
-  if (downloadUrlRaw && !/^https?:\/\/\S+$/i.test(downloadUrlRaw) && !localPathValid) {
-    return { error: 'Link produk harus berupa link Google Drive (https://...) atau path file lokal.' };
+  if (downloadUrlRaw && !isValidDownloadTarget(downloadUrlRaw)) {
+    return { error: 'Link produk harus berupa URL https://... atau path file lokal yang valid.' };
+  }
+  const status: 'active' | 'draft' = body.status === 'draft' ? 'draft' : 'active';
+  if (status === 'active' && price > 0 && !downloadUrlRaw) {
+    return { error: 'Link produk wajib diisi untuk produk berbayar yang aktif.' };
   }
 
   const slugRaw = str(body.slug);
@@ -131,7 +134,7 @@ function parseInput(body: Record<string, unknown>): { data?: ProductInput; error
 
   return {
     data: {
-      status: body.status === 'draft' ? 'draft' : 'active',
+      status,
       title,
       slug,
       shortDesc,

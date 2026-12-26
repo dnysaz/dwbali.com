@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { verifySessionToken } from '../../lib/auth';
+import { getActiveUserEmail } from '../../lib/user';
 import { deleteObject, getObject, putObject } from '../../lib/storage';
 import { isValidImageBytes, safeImageContentType } from '../../lib/validate';
 import {
@@ -27,9 +27,7 @@ function json(data: unknown, status = 200): Response {
 }
 
 async function sessionEmail(cookie: string | undefined): Promise<string | null> {
-  if (!cookie) return null;
-  const session = await verifySessionToken(cookie);
-  return session?.email ?? null;
+  return getActiveUserEmail(cookie);
 }
 
 // Helper pembersihan internal agar seluruh akses bucket tetap terpusat di file ini.

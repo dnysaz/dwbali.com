@@ -22,6 +22,20 @@ async function embedAvatar(url: string): Promise<string | null> {
   }
 }
 
+// Email sesi yang akunnya masih ada dan aktif (bukan akun terhapus/suspend).
+export async function getActiveUserEmail(cookieValue?: string): Promise<string | null> {
+  if (!cookieValue) return null;
+  const session = await verifySessionToken(cookieValue);
+  if (!session?.email) return null;
+  const [row] = await db
+    .select({ email: users.email, status: users.status })
+    .from(users)
+    .where(eq(users.email, session.email))
+    .limit(1);
+  if (!row || row.status === 'suspended') return null;
+  return row.email;
+}
+
 export interface DashboardUser {
   email: string;
   name: string;

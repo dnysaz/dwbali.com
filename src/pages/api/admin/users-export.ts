@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate';
 import { db } from '../../../db/client';
 import { infoDw, users } from '../../../db/schema';
 import { isAdminEmail } from '../../../lib/admin';
-import { verifySessionToken } from '../../../lib/auth';
+import { getActiveUserEmail } from '../../../lib/user';
 
 function escapeXml(value: string): string {
   return value
@@ -124,8 +124,8 @@ function buildXlsx(rows: { no: number; name: string; email: string; admin: strin
 
 export const GET: APIRoute = async ({ cookies }) => {
   const token = cookies.get('dwbali_session')?.value;
-  const session = token ? await verifySessionToken(token) : null;
-  if (!session?.email || !isAdminEmail(session.email)) {
+  const email = await getActiveUserEmail(token);
+  if (!email || !isAdminEmail(email)) {
     return new Response('Halaman tidak ditemukan', { status: 404 });
   }
 

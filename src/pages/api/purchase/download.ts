@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../../db/client';
 import { products } from '../../../db/schema';
 import { getOrderByOrderId, isDownloadActive } from '../../../lib/orders';
+import { isValidDownloadTarget } from '../../../lib/download';
 import { incrementProductDownload } from '../../../lib/products';
 import { getDashboardUser } from '../../../lib/user';
 
@@ -36,8 +37,7 @@ export const GET: APIRoute = async ({ cookies, url }) => {
     .limit(1);
 
   const target = product?.downloadUrl ?? '';
-  const isSafeLocal = target.startsWith('/') && !target.startsWith('//') && !target.includes('\\');
-  if (!target || (!/^https?:\/\//i.test(target) && !isSafeLocal)) {
+  if (!isValidDownloadTarget(target)) {
     return redirect('/dashboard/pembelian?error=nofile');
   }
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { isValidImageBytes, safeImageContentType } from '../src/lib/validate.ts';
 import { checkRateLimit } from '../src/lib/rate-limit.ts';
+import { isValidDownloadTarget } from '../src/lib/download.ts';
 import { firstZodError, jobDraftSchema, jobPublishSchema } from '../src/lib/validation.ts';
 
 const root = process.cwd();
@@ -57,6 +58,17 @@ test('validasi form Info DW', () => {
   const badDate = jobPublishSchema.safeParse({ ...base, dateEnd: '2026-12-20' });
   assert.equal(badDate.success, false);
   assert.match(firstZodError(badDate.error), /tanggal selesai/i);
+});
+
+test('target unduhan produk tervalidasi', () => {
+  assert.equal(isValidDownloadTarget('https://drive.google.com/file/d/abc/view'), true);
+  assert.equal(isValidDownloadTarget('/downloads/produk.pdf'), true);
+  assert.equal(isValidDownloadTarget('http://drive.google.com/file'), false);
+  assert.equal(isValidDownloadTarget('//evil.example/file'), false);
+  assert.equal(isValidDownloadTarget('/downloads/../secret.pdf'), false);
+  assert.equal(isValidDownloadTarget('javascript:alert(1)'), false);
+  assert.equal(isValidDownloadTarget('https://example.com/a\nb'), false);
+  assert.equal(isValidDownloadTarget(''), false);
 });
 
 test('semua upload gambar melewati /api/image', () => {

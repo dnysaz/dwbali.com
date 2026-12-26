@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { orders } from '../../db/schema';
+import { isValidDownloadTarget } from '../../lib/download';
 import { createQrisCharge } from '../../lib/midtrans';
 import { QRIS_PAYMENT_TTL_MS } from '../../lib/orders';
 import { getProductBySlug } from '../../lib/products';
@@ -42,6 +43,10 @@ export const POST: APIRoute = async ({ cookies, request }) => {
   if (!product) return json({ error: 'Produk tidak ditemukan.' }, 404);
   if (product.price <= 0) {
     return json({ error: 'Produk gratis tidak perlu dibeli. Unduh langsung dari halaman produk.' }, 400);
+  }
+  // Jangan tagih pembeli jika file produk belum tersedia untuk diunduh.
+  if (!isValidDownloadTarget(product.downloadUrl)) {
+    return json({ error: 'Produk ini belum tersedia untuk dibeli. Silakan hubungi admin.' }, 409);
   }
 
   // Pakai lagi transaksi QRIS yang masih aktif untuk produk yang sama agar tidak dobel tagihan.
@@ -109,10 +114,20 @@ export const POST: APIRoute = async ({ cookies, request }) => {
     return json({ error: charge.error }, 502);
   }
 
-  await db
-    .update(orders)
-    .set({ qrUrl: charge.qrUrl, transactionId: charge.transactionId ?? null, updatedAt: new Date() })
-    .where(eq(orders.orderId, orderId));
+  try {
+    await db
+      .update(orders)
+      .set({ qrUrl: charge.qrUrl, transactionId: charge.transactionId ?? null, updatedAt: new Date() })
+      .where(eq(orders.orderId, orderId));
+  } catch (err) {
+    console.error('Simpan QR transaksi gagal', err);
+    // Jangan biarkan order pending tanpa QR menumpuk di riwayat pembeli.
+    await db
+      .delete(orders)
+      .where(and(eq(orders.orderId, orderId), eq(orders.status, 'pending')))
+      .catch(() => {});
+    return json({ error: 'Gagal menyimpan data pembayaran. Coba lagi.' }, 500);
+  }
 
   return json({ ok: true, orderId, redirect: `/checkout/${orderId}` }, 201);
 };

@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import { db } from '../db/client';
 import { orders, type OrderRow } from '../db/schema';
 import { getTransactionStatus } from './midtrans';
@@ -138,9 +138,11 @@ export async function applyPaymentUpdate(order: Order, data: PaymentNotification
         transactionId: data.transaction_id ?? order.transactionId,
         updatedAt: now,
       })
-      .where(eq(orders.id, order.id))
+      // Bersyarat agar dua notifikasi/sinkronisasi bersamaan tidak menimpa paidAt dua kali.
+      .where(and(eq(orders.id, order.id), ne(orders.status, 'paid')))
       .returning();
-    return row ? mapOrder(row) : order;
+    if (row) return mapOrder(row);
+    return (await getOrderByOrderId(order.orderId)) ?? order;
   }
 
   if (order.status === 'pending' && status !== 'pending') {
@@ -151,9 +153,10 @@ export async function applyPaymentUpdate(order: Order, data: PaymentNotification
         transactionId: data.transaction_id ?? order.transactionId,
         updatedAt: new Date(),
       })
-      .where(eq(orders.id, order.id))
+      .where(and(eq(orders.id, order.id), eq(orders.status, 'pending')))
       .returning();
-    return row ? mapOrder(row) : order;
+    if (row) return mapOrder(row);
+    return (await getOrderByOrderId(order.orderId)) ?? order;
   }
 
   return order;

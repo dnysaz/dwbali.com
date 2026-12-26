@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import { infoDw, reports, users } from '../../db/schema';
-import { verifySessionToken } from '../../lib/auth';
+import { getActiveUserEmail } from '../../lib/user';
 import { firstZodError } from '../../lib/validation';
 
 const reportSchema = z.object({
@@ -42,17 +42,17 @@ export async function POST({ request, cookies }: { request: Request; cookies: an
 
   // Jika pelapor login, simpan identitas akunnya (bukan hanya kontak bebas).
   const token = cookies.get('dwbali_session')?.value;
-  const session = token ? await verifySessionToken(token) : null;
+  const activeEmail = await getActiveUserEmail(token);
   let reporterEmail: string | null = null;
   let reporterName: string | null = null;
-  if (session?.email) {
-    reporterEmail = session.email;
+  if (activeEmail) {
+    reporterEmail = activeEmail;
     const [account] = await db
       .select({ name: users.name })
       .from(users)
-      .where(eq(users.email, session.email))
+      .where(eq(users.email, activeEmail))
       .limit(1);
-    reporterName = account?.name || session.name || session.email.split('@')[0];
+    reporterName = account?.name || activeEmail.split('@')[0];
   }
 
   await db.insert(reports).values({

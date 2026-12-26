@@ -1,7 +1,8 @@
 ---
 import Icon from '../../components/Icon.astro';
 import Layout from '../../layouts/Layout.astro';
-import { verifySessionToken } from '../../lib/auth';
+import { isValidDownloadTarget } from '../../lib/download';
+import { getActiveUserEmail } from '../../lib/user';
 import { getProductBySlug, getProducts, incrementProductView } from '../../lib/products';
 
 const { slug } = Astro.params;
@@ -23,8 +24,8 @@ const product = found;
 const priceText = product ? formatPrice(product.price) : '';
 const originalPriceText = product?.originalPrice ? formatPrice(product.originalPrice) : null;
 const isFree = product?.price === 0;
-const session = await verifySessionToken(Astro.cookies.get('dwbali_session')?.value ?? '');
-const isLoggedIn = !!session;
+const downloadReady = isValidDownloadTarget(product?.downloadUrl);
+const isLoggedIn = !!(await getActiveUserEmail(Astro.cookies.get('dwbali_session')?.value));
 const loginUrl = `/api/auth/google?next=${encodeURIComponent(`/produk/${product?.slug ?? ''}?beli=1`)}`;
 const allProducts = product ? await getProducts() : [];
 const related = product
@@ -86,7 +87,11 @@ const related = product
             </div>
 
             {
-              isFree ? (
+              !downloadReady ? (
+                <button type="button" class="btn btn-primary product-detail-buy" disabled>
+                  {isFree ? 'File belum tersedia' : 'Belum tersedia untuk dibeli'}
+                </button>
+              ) : isFree ? (
                 <a
                   href={product.downloadUrl}
                   class="btn btn-primary product-detail-buy"
@@ -116,9 +121,11 @@ const related = product
             <p class="product-detail-note product-buy-error" id="product-buy-error" hidden></p>
 
             <p class="product-detail-note">
-              {isFree
-                ? 'Produk gratis. File langsung terunduh dalam format PDF.'
-                : 'Pembayaran hanya via QRIS Midtrans. Wajib login dengan Google dulu. Setelah bayar, link unduh tersedia di Dashboard > Pembelian dan berlaku 1 hari (24 jam).'}
+              {!downloadReady
+                ? 'Produk ini belum tersedia untuk dibeli. Silakan kembali lagi nanti atau hubungi admin.'
+                : isFree
+                  ? 'Produk gratis. File langsung terunduh dalam format PDF.'
+                  : 'Pembayaran hanya via QRIS Midtrans. Wajib login dengan Google dulu. Setelah bayar, link unduh tersedia di Dashboard > Pembelian dan berlaku 1 hari (24 jam).'}
             </p>
           </div>
           <div class="product-detail-content">

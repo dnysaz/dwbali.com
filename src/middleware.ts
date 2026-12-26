@@ -1,8 +1,8 @@
 import { defineMiddleware } from 'astro:middleware';
 import { isAdminEmail } from './lib/admin';
-import { verifySessionToken } from './lib/auth';
 import { clientIp } from './lib/rate-limit';
 import { checkRateLimitGlobal } from './lib/rate-limit-db';
+import { getActiveUserEmail } from './lib/user';
 import { isSuspendedSession } from './lib/user-status';
 
 const AUTHENTICATED_PREFIXES = [
@@ -59,6 +59,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
     rateScope = 'auth';
     rateLimit = 15;
     rateWindow = 10 * MINUTE;
+  } else if (pathname === '/api/auth/transfer') {
+    rateScope = 'transfer';
+    rateLimit = 120;
+    rateWindow = 10 * MINUTE;
+  } else if (pathname === '/api/auth/google') {
+    rateScope = 'auth-start';
+    rateLimit = 60;
+    rateWindow = 10 * MINUTE;
   }
   if (rateScope) {
     const result = await checkRateLimitGlobal(`${rateScope}:${ip}`, rateLimit, rateWindow);
@@ -91,8 +99,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Semua endpoint /api/admin/* hanya untuk email admin di env ADMIN_EMAIL.
   if (pathname.startsWith('/api/admin')) {
     const token = context.cookies.get('dwbali_session')?.value;
-    const session = token ? await verifySessionToken(token) : null;
-    if (!session?.email || !isAdminEmail(session.email)) {
+    const email = await getActiveUserEmail(token);
+    if (!email || !isAdminEmail(email)) {
       return new Response('Halaman tidak ditemukan', { status: 404 });
     }
   }

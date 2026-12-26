@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
+import { resolveSiteUrl } from '../lib/env';
 
-const site = (import.meta.env.PUBLIC_SITE_URL || 'https://dwbali.com').replace(/\/+$/, '');
-
-export const GET: APIRoute = () => {
+export const GET: APIRoute = ({ url, request }) => {
+  const site = resolveSiteUrl(url, request);
   const lastmod = new Date().toISOString();
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

@@ -22,7 +22,10 @@ export const GET: APIRoute = async ({ cookies, url }) => {
 
   try {
     const headers: Record<string, string> = { Accept: 'image/*' };
-    if (serverKey) {
+    const qrHost = new URL(order.qrUrl).hostname.toLowerCase();
+    const isMidtransHost = qrHost === 'midtrans.com' || qrHost.endsWith('.midtrans.com');
+    // Hanya kirim Server Key ke host Midtrans agar kredensial tidak bocor ke host lain.
+    if (serverKey && isMidtransHost) {
       headers.Authorization = 'Basic ' + Buffer.from(`${serverKey}:`).toString('base64');
     }
     const res = await fetch(order.qrUrl, { headers });

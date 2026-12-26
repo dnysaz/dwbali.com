@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
 import { areas as knownAreas, slugify } from '../data/jobs';
+import { resolveSiteUrl } from '../lib/env';
 import { getActiveJobs } from '../lib/jobs';
 
-const site = (import.meta.env.PUBLIC_SITE_URL || 'https://dwbali.com').replace(/\/+$/, '');
-
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ url, request }) => {
+  const site = resolveSiteUrl(url, request);
   const rows = await getActiveJobs();
   const allAreas = [...new Set([...knownAreas, ...rows.map((row) => row.area)])].sort((a, b) =>
     a.localeCompare(b)

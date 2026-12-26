@@ -11,6 +11,7 @@ import { db } from '../../db/client';
 import { infoDw, users } from '../../db/schema';
 import { slugify } from '../../data/jobs';
 import { formatLongDate, formatWorkDate, jobImageSrc } from '../../lib/jobs';
+import { resolveSiteUrl } from '../../lib/env';
 import { verifySessionToken } from '../../lib/auth';
 
 const { slug } = Astro.params;
@@ -45,7 +46,7 @@ if (session?.email) {
     .from(users)
     .where(eq(users.email, session.email))
     .limit(1);
-  if (account?.status === 'suspended') session = null;
+  if (!account || account.status === 'suspended') session = null;
 }
 
 const job = {
@@ -86,7 +87,7 @@ const rawDesc = (row.description || '').replace(/\s+/g, ' ').trim();
 const metaDescription =
   rawDesc.length > 158 ? `${rawDesc.slice(0, 155).replace(/\s+\S*$/, '')}…` : rawDesc || `${job.title} di ${job.area}, Bali. Rate ${job.rate}.`;
 const metaTitle = `${job.title} · ${job.employer} — dwbali.com`;
-const siteOrigin = (import.meta.env.PUBLIC_SITE_URL || 'https://dwbali.com').replace(/\/+$/, '');
+const siteOrigin = resolveSiteUrl(Astro.url, Astro.request);
 const jobJsonLd = [
   {
     '@context': 'https://schema.org',
