@@ -1,0 +1,86 @@
+---
+import Icon from '../../components/Icon.astro';
+import Layout from '../../layouts/Layout.astro';
+import { onlineClasses } from '../../data/online-classes';
+import { whatsappHref } from '../../lib/contact';
+---
+
+<Layout
+  title="Kelas Online — Layanan | dwbali.com"
+  description="Kelas online Tim DWBali: pelatihan bahasa Inggris untuk interview hotel dan kapal pesiar, serta kelas simulasi interview. Mulai Rp150.000, jadwal disesuaikan."
+>
+  <div class="container info-page">
+    <div class="breadcrumb">
+      <a href="/" class="crumb-back"><Icon name="chevrons-left" size={16} /> Kembali ke beranda</a>
+    </div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Layanan · Kelas Online</span>
+      <h1>Kelas Online</h1>
+      <p class="info-lead">
+        Siapkan diri menghadapi interview hotel dan kapal pesiar bersama Tim DWBali. Pilih kelas
+        yang sesuai kebutuhanmu, lalu atur jadwal langsung dengan tim kami.
+      </p>
+      <div class="info-meta">
+        <span>Oleh Tim DWBali</span>
+        <span>Mulai Rp150.000</span>
+        <span>Jadwal disesuaikan</span>
+      </div>
+    </header>
+
+    <div class="class-grid">
+      {
+        onlineClasses.map((item) => (
+          <article class="class-card">
+            <img
+              class="class-card-img"
+              src={item.image}
+              alt={item.title}
+              width="800"
+              height="432"
+              loading="lazy"
+            />
+            <div class="class-card-body">
+              <h2>
+                <a href={`/layanan/kelas-online/${item.slug}`}>{item.title}</a>
+              </h2>
+              <p class="class-desc">{item.description}</p>
+              <ul class="class-details">
+                <li><strong>Biaya:</strong> {item.price}</li>
+                <li><strong>Pertemuan:</strong> {item.sessions}</li>
+                <li><strong>Jadwal:</strong> {item.schedule}</li>
+              </ul>
+              <a
+                href={`/layanan/kelas-online/${item.slug}`}
+                class="btn btn-outline class-cta"
+              >
+                Lihat Kelas <Icon name="arrow" size={15} />
+              </a>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+
+    <div class="info-note">
+      <Icon name="chat" size={16} />
+      <span>
+        <strong>Konsultasi awal gratis.</strong> Jumlah pertemuan sesuai paket dan jadwal disepakati
+        bersama tim. Semua proses pendaftaran dan pembayaran lewat WhatsApp resmi dwbali.com.
+      </span>
+    </div>
+
+    <div class="info-cta">
+      <a
+        href={whatsappHref('Halo Tim DWBali, saya mau konsultasi tentang Kelas Online.')}
+        class="btn btn-primary"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Chat via WhatsApp <Icon name="arrow" size={15} />
+      </a>
+      <a href="/kontak" class="btn btn-outline">Lihat Kontak Lain</a>
+      <a href="/#layanan" class="btn btn-outline">Lihat Layanan Lain</a>
+    </div>
+  </div>
+</Layout>

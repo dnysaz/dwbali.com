@@ -1,0 +1,137 @@
+---
+import Icon from '../../../components/Icon.astro';
+import Layout from '../../../layouts/Layout.astro';
+import { getOnlineClass, onlineClasses } from '../../../data/online-classes';
+import { whatsappHref } from '../../../lib/contact';
+
+export function getStaticPaths() {
+  return onlineClasses.map((item) => ({ params: { slug: item.slug } }));
+}
+
+const kelas = getOnlineClass(Astro.params.slug ?? '');
+if (!kelas) return Astro.redirect('/layanan/kelas-online');
+const waLink = whatsappHref(kelas.waMessage);
+
+const comparison = [
+  { label: 'Biaya', dwbali: kelas.price, other: 'Paket di agen/lembaga lain bisa jutaan rupiah' },
+  { label: 'Pembayaran', dwbali: kelas.paymentNote, other: 'Umumnya paket borongan dibayar di muka' },
+  { label: 'Jumlah pertemuan', dwbali: kelas.sessions, other: 'Bervariasi, mengikuti paket agen' },
+  { label: 'Jadwal', dwbali: 'Disepakati bersama', other: 'Mengikuti jadwal agen' },
+  { label: 'Fokus', dwbali: kelas.focus, other: 'Bervariasi, belum tentu spesifik hospitality' },
+  { label: 'Pendaftaran', dwbali: 'Langsung dengan Tim DWBali via WhatsApp', other: 'Lewat agen atau perantara' },
+];
+---
+
+<Layout
+  title={`${kelas.title} — Kelas Online | dwbali.com`}
+  description={`${kelas.description} Biaya ${kelas.price}, ${kelas.sessions}, jadwal disesuaikan. Daftar sekarang.`}
+>
+  <div class="container info-page">
+    <div class="breadcrumb">
+      <a href="/layanan/kelas-online" class="crumb-back">
+        <Icon name="chevrons-left" size={16} /> Kembali ke Kelas Online
+      </a>
+    </div>
+
+    <header class="info-hero">
+      <span class="eyebrow">Layanan · Kelas Online</span>
+      <h1>{kelas.title}</h1>
+      <p class="info-lead">{kelas.description}</p>
+      <div class="info-meta">
+        <span>Oleh Tim DWBali</span>
+        <span>{kelas.price}</span>
+        <span>{kelas.sessions}</span>
+      </div>
+    </header>
+
+    <div class="class-detail-wrap">
+      <img
+        class="class-hero-img"
+        src={kelas.image}
+        alt={kelas.title}
+        width="800"
+        height="432"
+      />
+
+      <section class="class-section">
+        <h2>Masalah yang sering dihadapi</h2>
+        <ul class="class-list">
+          {kelas.problems.map((problem) => <li>{problem}</li>)}
+        </ul>
+      </section>
+
+      <section class="class-section">
+        <h2>Solusi yang DWBali berikan</h2>
+        <p>{kelas.solution}</p>
+      </section>
+
+      <section class="class-section">
+        <h2>Benefit yang didapat</h2>
+        <ul class="class-list class-list-check">
+          {kelas.benefits.map((benefit) => (
+            <li><Icon name="check-circle" size={16} /> <span>{benefit}</span></li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="class-section">
+        <h2>Rincian kelas</h2>
+        <div class="class-detail-wrap-table">
+          <table class="class-table">
+            <tbody>
+              <tr><th scope="row">Biaya</th><td>{kelas.price}</td></tr>
+              <tr><th scope="row">Pertemuan</th><td>{kelas.sessions}</td></tr>
+              <tr><th scope="row">Jadwal</th><td>{kelas.schedule}</td></tr>
+              <tr><th scope="row">Pengajar</th><td>Tim DWBali</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="class-section">
+        <h2>Dibanding agen atau lembaga lain</h2>
+        <p>{kelas.comparisonNote}</p>
+        <div class="class-table-wrap">
+          <table class="class-table class-compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Aspek</th>
+                <th scope="col">Kelas Online DWBali</th>
+                <th scope="col">Agen / lembaga lain</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                comparison.map((row) => (
+                  <tr>
+                    <th scope="row">{row.label}</th>
+                    <td>{row.dwbali}</td>
+                    <td>{row.other}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="class-disclaimer">
+          Perbandingan ini bersifat umum. Biaya dan layanan tiap agen atau lembaga bisa berbeda-beda.
+        </p>
+      </section>
+
+      <div class="class-detail-actions">
+        <a href={waLink} class="btn btn-primary class-cta" target="_blank" rel="noopener noreferrer">
+          Daftar <Icon name="arrow" size={15} />
+        </a>
+        <a href="/layanan/kelas-online" class="btn btn-outline">Lihat Kelas Lain</a>
+      </div>
+    </div>
+
+    <div class="info-note">
+      <Icon name="chat" size={16} />
+      <span>
+        <strong>Konsultasi awal gratis.</strong> Jumlah pertemuan sesuai paket dan jadwal disepakati
+        bersama tim. Semua proses pendaftaran dan pembayaran lewat WhatsApp resmi dwbali.com.
+      </span>
+    </div>
+  </div>
+</Layout>
