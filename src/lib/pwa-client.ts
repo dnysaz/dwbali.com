@@ -250,6 +250,49 @@ export function initPwaAuth(): void {
     true,
   );
 
+  // Di iOS standalone, klik link internal biasa pun bisa dibuka iOS di
+  // overlay browser (dengan tombol Done). Paksa navigasi tetap di window PWA.
+  // Pakai fase bubble agar link yang punya handler sendiri (mis. tombol
+  // kembali yang memakai history.back) tetap menjalankan logikanya.
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!isStandalone()) return;
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target as Element | null;
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      if (anchor.hasAttribute('download')) return;
+
+      const rawHref = (anchor.getAttribute('href') || '').trim();
+      if (!rawHref || rawHref.startsWith('#')) return;
+      if (/^(?:javascript|mailto|tel|sms|blob|data):/i.test(rawHref)) return;
+
+      let url: URL;
+      try {
+        url = new URL(rawHref, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+      if (url.origin !== window.location.origin) return;
+
+      // Anchor di halaman yang sama biarkan default agar scroll tetap halus.
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search &&
+        url.hash
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      window.location.assign(url.href);
+    },
+    false,
+  );
+
   // Saat kembali dari in-app browser OAuth (tombol Selesai / app kembali aktif),
   // tukar sesi yang tersimpan di server menjadi cookie PWA.
   const check = () => {
