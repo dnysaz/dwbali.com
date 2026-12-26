@@ -3401,6 +3401,92 @@ textarea {
   min-width: 220px;
 }
 
+.load-more-wrap .btn.is-loading {
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+/* Skeleton loading untuk daftar yang dimuat bertahap (berlaku global) */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-soft) 25%, #e6ecf5 37%, var(--surface-soft) 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+  border-radius: 8px;
+  color: transparent;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.skeleton-card {
+  pointer-events: none;
+  user-select: none;
+}
+
+.skeleton-line {
+  height: 12px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+}
+
+.skeleton-title {
+  width: 68%;
+  height: 16px;
+  margin-bottom: 10px;
+}
+
+.skeleton-w-45 {
+  width: 45%;
+}
+
+.skeleton-w-70 {
+  width: 70%;
+}
+
+.skeleton-pill {
+  display: inline-block;
+  width: 64px;
+  height: 20px;
+  border-radius: 999px;
+}
+
+.skeleton-pill-sm {
+  width: 48px;
+}
+
+.skeleton-rate {
+  width: 92px;
+  height: 22px;
+  margin-left: auto;
+  border-radius: 6px;
+}
+
+.skeleton-btn {
+  width: 104px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.job-grid.view-grid .skeleton-card .skeleton-rate {
+  margin-left: 0;
+}
+
+.job-grid.view-grid .skeleton-card .skeleton-btn {
+  width: 100%;
+}
+
 /* Jobs view toggle */
 .jobs-bar-right {
   display: flex;

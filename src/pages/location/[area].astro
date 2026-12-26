@@ -8,11 +8,22 @@ import { areas as knownAreas, slugify } from '../../data/jobs';
 import { getActiveJobs, toJobCard } from '../../lib/jobs';
 
 const { area: slug = '' } = Astro.params;
+const PAGE_SIZE = 10;
+const MAX_LIMIT = 500;
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? String(PAGE_SIZE));
+const limit = Number.isFinite(rawLimit)
+  ? Math.min(MAX_LIMIT, Math.max(PAGE_SIZE, Math.round(rawLimit)))
+  : PAGE_SIZE;
 
 const rows = await getActiveJobs();
 const allAreas = [...new Set([...knownAreas, ...rows.map((row) => row.area)])].sort((a, b) => a.localeCompare(b));
 const areaName = allAreas.find((area) => slugify(area) === slug) ?? '';
 const filteredJobs = rows.filter((row) => slugify(row.area) === slug).map(toJobCard);
+const totalJobs = filteredJobs.length;
+const displayedJobs = filteredJobs.slice(0, limit);
+const remainingCount = Math.min(PAGE_SIZE, totalJobs - displayedJobs.length);
+const hasMore = totalJobs > displayedJobs.length && limit < MAX_LIMIT;
+const loadMoreHref = `/location/${slug}?limit=${Math.min(MAX_LIMIT, limit + PAGE_SIZE)}`;
 const displayName = areaName || slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
 ---
@@ -36,7 +47,7 @@ const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
         detail jadwal, upah, lokasi, dan kontak pemberi Info DW.
       </p>
       <div class="jobs-hero-points">
-        <span><Icon name="pin" size={15} /> {filteredJobs.length} Info DW di {displayName}</span>
+        <span><Icon name="pin" size={15} /> {totalJobs} Info DW di {displayName}</span>
         <span><Icon name="check-circle" size={15} /> Info terverifikasi</span>
       </div>
     </header>
@@ -45,7 +56,7 @@ const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
       filteredJobs.length > 0 ? (
         <>
           <div class="jobs-bar">
-            <span class="jobs-count">Menampilkan <strong id="result-count">{filteredJobs.length}</strong> Info DW</span>
+            <span class="jobs-count">Menampilkan <strong id="result-count">{displayedJobs.length}</strong> dari <strong>{totalJobs}</strong> Info DW</span>
             <div class="jobs-bar-right">
               <div class="view-toggle" role="group" aria-label="Pilih tampilan daftar">
                 <button type="button" class="view-btn active" data-view="list" aria-pressed="true">
@@ -59,11 +70,13 @@ const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
           </div>
 
           <div class="job-grid" id="job-grid">
-            {filteredJobs.map((job) => <JobCard job={job} />)}
+            {displayedJobs.map((job) => <JobCard job={job} />)}
           </div>
 
-          <div class="load-more-wrap" id="load-more-wrap" style="display:none;">
-            <button type="button" id="load-more" class="btn btn-outline">Tampilkan lebih banyak</button>
+          <div class="load-more-wrap" id="load-more-wrap" style={hasMore ? '' : 'display:none;'}>
+            <a href={loadMoreHref} id="load-more" class="btn btn-outline">
+              Tampilkan {remainingCount} lainnya
+            </a>
           </div>
         </>
       ) : (
@@ -96,6 +109,16 @@ const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
   </div>
 
   <script>
+    import { setupLazyLoadMore } from '../../lib/loading';
+
+    setupLazyLoadMore({
+      container: '#job-grid',
+      loadMore: '#load-more',
+      wrapper: '#load-more-wrap',
+      countSelector: '#result-count',
+      skeletonCount: 3,
+    });
+
     const grid = document.querySelector<HTMLElement>('#job-grid');
     const viewBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-view]'));
     const VIEW_KEY = 'dwbali_jobs_view';
@@ -131,33 +154,6 @@ const otherAreas = allAreas.filter((area) => slugify(area) !== slug);
         savedView = 'list';
       }
       applyView(savedView, false);
-
-      const cards = Array.from(grid.querySelectorAll<HTMLElement>('.job-card'));
-      const loadMoreWrap = document.querySelector<HTMLElement>('#load-more-wrap')!;
-      const loadMoreBtn = document.querySelector<HTMLButtonElement>('#load-more')!;
-      const PAGE_SIZE = 15;
-      let shownCount = PAGE_SIZE;
-
-      function render() {
-        const shown = cards.slice(0, shownCount);
-        cards.forEach((card) => {
-          card.style.display = 'none';
-        });
-        shown.forEach((card) => {
-          card.style.display = '';
-        });
-
-        const remaining = cards.length - shown.length;
-        loadMoreWrap.style.display = remaining > 0 ? '' : 'none';
-        loadMoreBtn.textContent = `Tampilkan ${Math.min(PAGE_SIZE, remaining)} lainnya`;
-      }
-
-      loadMoreBtn.addEventListener('click', () => {
-        shownCount += PAGE_SIZE;
-        render();
-      });
-
-      render();
     }
   </script>
 </Layout>
